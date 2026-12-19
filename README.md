@@ -30,18 +30,19 @@ out/three-mistakes-landscape.mp4   1920x1080, -14 LUFS
 ## Install
 
 ```bash
-npx github:lauroguedes/raw2reel
+npx --allow-git=root github:lauroguedes/raw2reel
 ```
 
 This copies the skill into `./.claude/skills/raw2reel` (add `--global` for `~/.claude/skills`, or `--dir <path>` for
-another agent's skill folder). Then, once per machine:
+another agent's skill folder). `--allow-git=root` is needed since npm 12, which refuses packages from git unless you
+allow them for that one command; older npm versions only warn about it. Then, once per machine:
 
 ```bash
 node .claude/skills/raw2reel/scripts/r2r.mjs setup
 ```
 
 Setup creates a Python environment with PyTorch, SAM 2, BEN2, faster-whisper, OpenCV and librosa, downloads the
-models and the renderer, all in `~/.raw2reel` (~3.5 GB, 5-15 minutes). `npx github:lauroguedes/raw2reel --setup`
+models and the renderer, all in `~/.raw2reel` (~3.5 GB, 5-15 minutes). `npx --allow-git=root github:lauroguedes/raw2reel --setup`
 does both steps at once. Delete `~/.raw2reel` to uninstall.
 
 The skill itself is the folder [`skills/raw2reel`](skills/raw2reel) (a standard `SKILL.md` skill): you can also copy

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // raw2reel installer: copies the skill into your project (or ~/.claude/skills) so Claude Code can run it.
-//   npx github:lauroguedes/raw2reel                 install into ./.claude/skills/raw2reel
-//   npx github:lauroguedes/raw2reel --global        install into ~/.claude/skills/raw2reel (every project)
-//   npx github:lauroguedes/raw2reel --dir <path>    install into <path>/raw2reel (other agents' skill folders)
-//   npx github:lauroguedes/raw2reel --setup         install, then run the one-time setup (Python env + models)
-//   npx github:lauroguedes/raw2reel doctor | setup  run those on an existing install
+//   npx --allow-git=root github:lauroguedes/raw2reel                 install into ./.claude/skills/raw2reel
+//                                                    --global        install into ~/.claude/skills/raw2reel (every project)
+//                                                    --dir <path>    install into <path>/raw2reel (other agents' skill folders)
+//                                                    --setup         install, then run the one-time setup (Python env + models)
+//                                                    doctor | setup  run those on an existing install
+// (--allow-git=root: npm 12 refuses packages from git unless allowed for the command; older npm ignores it)
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,8 +25,8 @@ const tilde = p => p.startsWith(homedir()) ? '~' + p.slice(homedir().length) : p
 if (has('help') || sub === 'help') {
   say(`raw2reel ${VERSION}: raw talking-head video + a theme -> a finished reel, as a Claude Code skill
 
-usage: npx github:lauroguedes/raw2reel [--global | --dir <path>] [--setup]
-       npx github:lauroguedes/raw2reel doctor | setup
+usage: npx --allow-git=root github:lauroguedes/raw2reel [--global | --dir <path>] [--setup]
+       npx --allow-git=root github:lauroguedes/raw2reel doctor | setup
 
   (no flags)   install into ./.claude/skills/raw2reel (this project)
   --global     install into ~/.claude/skills/raw2reel (all your projects)
@@ -45,7 +46,7 @@ const cli = join(target, 'scripts', 'r2r.mjs');
 const runCli = (...args) => { const r = spawnSync(process.execPath, [cli, ...args], { stdio: 'inherit' }); process.exit(r.status ?? 1); };
 
 if (sub === 'doctor' || sub === 'setup') {
-  if (!existsSync(cli)) { console.error(`raw2reel is not installed at ${tilde(target)}: run npx github:lauroguedes/raw2reel first`); process.exit(1); }
+  if (!existsSync(cli)) { console.error(`raw2reel is not installed at ${tilde(target)}: run npx --allow-git=root github:lauroguedes/raw2reel first`); process.exit(1); }
   runCli(sub, ...argv.filter(a => a !== sub));
 }
 if (sub) { console.error(`unknown command "${sub}" (try --help)`); process.exit(1); }
