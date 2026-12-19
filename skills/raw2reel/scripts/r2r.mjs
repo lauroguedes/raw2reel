@@ -126,7 +126,9 @@ function doctor() {
   line(existsSync(PY), `python env ${rel(VENV)}`, 'r2r setup');
   if (existsSync(PY)) {
     const r = spawnSync(PY, ['-E', '-s', '-c', 'import torch,cv2,sam2,ben2,librosa,faster_whisper;print(torch.__version__, "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu")'], { encoding: 'utf8', env: ENV });
-    line(r.status === 0, `python packages ${(r.stdout || '').trim()}`, 'r2r setup');
+    const err = (r.stderr || '').trim().split('\n').pop() || '';
+    const sandboxed = /Xbyak|Operation not permitted|Permission denied/.test(err);
+    line(r.status === 0, `python packages ${(r.stdout || '').trim()}`, sandboxed ? `blocked by the agent's sandbox (${err.slice(0, 60)}): run this step with approval outside the sandbox` : 'r2r setup');
   }
   const b = existsSync(join(NODE_DIR, 'node_modules/playwright')) ? browserOK() : null;
   line(!!b, `renderer ${b ? `(playwright + ${b})` : ''}`, 'r2r setup');

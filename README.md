@@ -48,6 +48,10 @@ npx skills add lauroguedes/raw2reel -g                  # for every project, in 
 
 `npx skills update` brings it up to date. The CLI needs Node.js 22 or newer.
 
+**In Codex**: the skill runs inside Codex's sandbox (all its files stay in the project folder), except PyTorch (the
+SAM 2 matte, BEN2 stickers) and the Chromium renderer, which macOS doesn't let start in a sandbox. Codex asks you to
+approve those commands outside the sandbox; approve them, or start Codex with `--full-auto` and approve when asked.
+
 The first time you use it, the agent runs the one-off setup: a Python environment with PyTorch, SAM 2, BEN2,
 faster-whisper, OpenCV and librosa, plus the models and the renderer, all in `~/.raw2reel` (~3.5 GB, 5-15 minutes).
 You can run it yourself beforehand:

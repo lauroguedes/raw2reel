@@ -17,6 +17,12 @@ All commands go through one CLI, run from the user's project folder (the folder 
 node <this skill's folder>/scripts/r2r.mjs <command>
 ```
 
+**Sandboxed agents (Codex and others)**: every step writes only inside the project folder, but two things can't start
+inside a macOS command sandbox: PyTorch (`analyze` with the matte, `sticker`; the error mentions `Xbyak`) and Chromium
+(`look`, `still`, `check`, `render`, `make`; "Permission denied" on a Mach port). When a step fails like that, run the
+same command again with the user's approval to leave the sandbox (in Codex: ask to run it with escalated permissions).
+`doctor` flags it the same way. Never work around it by skipping the check.
+
 `<this skill's folder>` is the folder that holds this SKILL.md. Where `npx skills add` puts it: `.agents/skills/raw2reel`
 (Codex, Cursor and other agents), `.claude/skills/raw2reel` (Claude Code), or the same under the home folder for a
 global install (`~/.agents/skills/raw2reel`, `~/.claude/skills/raw2reel`). Use the path that exists, relative or absolute.
