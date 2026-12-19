@@ -14,8 +14,12 @@ All commands go through one CLI, run from the user's project folder (the folder 
 `r2r <command>` is short for:
 
 ```bash
-node <this skill's folder>/scripts/r2r.mjs <command>    # e.g. node .claude/skills/raw2reel/scripts/r2r.mjs status
+node <this skill's folder>/scripts/r2r.mjs <command>
 ```
+
+`<this skill's folder>` is the folder that holds this SKILL.md. Where `npx skills add` puts it: `.agents/skills/raw2reel`
+(Codex, Cursor and other agents), `.claude/skills/raw2reel` (Claude Code), or the same under the home folder for a
+global install (`~/.agents/skills/raw2reel`, `~/.claude/skills/raw2reel`). Use the path that exists, relative or absolute.
 
 Write the full `node …/r2r.mjs` command every time (a `r2r` shell variable does not split into words in zsh).
 `r2r status` tells you what is done and what comes next; `r2r help` lists every command.
@@ -28,6 +32,9 @@ One person talking to camera, edited tight, with the ideas they say appearing as
 
 - **Cover** (first ~0.8 s): the first frame of the cut, held still, with the title. It is the thumbnail on every platform.
 - **Full-frame you** between panels, with captions lighting the spoken word, punch-ins on jump cuts, zooms on key lines.
+- **The tools at work, on the footage**: face-tracking brackets, a segmentation scan, beat rings behind the speaker,
+  callouts beside the face (`overlays`). This is the motion-graphics layer: it shows what the video is talking about.
+- **Badge**: the graphics take the whole frame while the speaker keeps talking in a round window (`layout: "badge"`).
 - **Split screen** when an idea needs a picture: panel above you (vertical) or beside you (landscape) for titles, lists,
   steps, stats, quotes, before/after, chips, terminal, images, a sticker.
 - **Text behind you**: big words between the background and your cut-out, for the punchline.
@@ -104,9 +111,15 @@ Write `r2r/storyboard.json`. Full reference: [reference/storyboard.md](reference
 Every time is an **anchor on a word** of `r2r/cut/transcript.md`: `"w12"` (word 12 starts), `"w12e"` (word 12 ends),
 `"w12+0.3"`, `"end"` (the last word ends). Anchoring to words keeps the picture locked to the voice.
 
-How to direct it:
+How to direct it (motion is the point: a reel that sits still for 4 s feels dead, `build` warns about dead air):
 - **Hook (first 2 s)**: a `title` scene from `w0` with the promise of the video, accent on the key words.
-- **A change every 2-4 s**: a new panel, a list item, a zoom, a background swap or text-behind. Never 5 s of nothing.
+- **A change every 2-4 s**: a new panel, a list item, an overlay, a zoom, a background swap or text-behind. Never 4 s of
+  nothing on screen.
+- **Show, on the footage, what is being said**: when the speaker talks about their face, framing or tracking, a
+  `facebox`; about cutting them out or the background, an `outline` scan; about music or rhythm, `pulse` rings; a name
+  or a short fact about them, a `callout`. Use one overlay at a time, 1.5-5 s each, anchored to the words.
+- **Mix the layouts**: full-frame you, `split`, `badge` (graphics-heavy moments: steps, terminal, chips), `behind`
+  (punchline) and `panel` (rarely, it hides the speaker). Don't run more than two scenes of the same layout in a row.
 - **Panels say the idea, not the transcript**: 2-6 words per line, ≤ 6 items, numbers as `stat`, sequences as `steps`,
   contrasts as `compare`, tools/names as `chips`, a command as `terminal`, the punchline as `behind`.
 - **Reveal on the word**: give list items, chips, steps and end buttons an `at` on the word that names them.
@@ -121,9 +134,10 @@ r2r build                          # errors must be fixed; read every warning
 r2r look                           # r2r/review/sheet-vertical.png and sheet-landscape.png
 r2r still --at 3.2,14 --format vertical    # full-size frames where you need detail
 ```
-Open the sheets and stills with your image reader and **critique like a picky motion designer**: Is the hook readable at
+Open the sheets and stills with your image tool and **critique like a picky motion designer**: Is the hook readable at
 phone size? Does any text clip, crowd the edge or sit on the face? Is every panel easy to read in one second? Does each
-layout suit what is said? Is there a dead stretch? Fix the storyboard (shorter text, different type or layout, timing),
+layout suit what is said? Is there a dead stretch (`build` prints "dead air")? Does the video feel alive: overlays on the
+footage, layouts that vary, something landing every few seconds? Fix the storyboard (shorter text, different type or layout, timing),
 rebuild and look again. Do at least two rounds.
 
 ### 7. Check, render, mix

@@ -59,10 +59,43 @@ exact word).
 |---|---|---|---|
 | (no scene) | you, full frame | you, full frame | eye contact, emotion, jokes; captions on |
 | `split` (default) | panel on top, you below the seam | panel left, you right | explaining while you talk |
+| `badge` | panel fills the frame, you in a round window bottom-left, captions beside it | same | graphics-heavy moments (steps, terminal, chips) while you keep talking |
 | `panel` | panel fills the frame, you slide out | same | dense lists, a diagram that needs room; your voice continues |
 | `behind` (type `behind`) | big words behind you | same | the punchline, a section title |
 
-Transitions between layouts are 0.42 s eased slides, on the beat. Consecutive `split` scenes swap content in place.
+Transitions between layouts are springs (they land with a little overshoot), on the beat, with a light running along the
+split seam. Consecutive scenes in one layout swap content in place: the old one rolls up and out, the new one rises in.
+While a panel is on screen its content keeps a slow push, the grid behind it drifts and lit items breathe on the beat.
+
+## Overlays (the tools at work, on your footage)
+
+`overlays` is a top-level list of effects drawn on the presenter, each with `at` / `until` anchors. They follow your
+face (YuNet track) and your silhouette (SAM 2 matte) frame by frame, in every layout where you are on screen.
+
+| `type` | What it draws | Fields | Needs |
+|---|---|---|---|
+| `facebox` | corner brackets locked on your face, a crosshair, a label chip and the live x/y position | `label` (default `FACE`) | |
+| `outline` | your silhouette tinted in the accent, swept in top to bottom like a scan, then held faintly | | matte |
+| `pulse` | rings spreading out from behind you on every beat | | matte |
+| `callout` | a pill pinned beside your face on a leader line (above your head when there is no room beside it) | `text` (1-4 words), `side` | |
+
+```json
+"overlays": [
+  { "type": "outline", "at": "w11", "until": "w15e" },
+  { "type": "facebox", "at": "w31", "until": "w44e", "label": "YuNet" },
+  { "type": "pulse", "at": "w77", "until": "w89e" },
+  { "type": "callout", "at": "w62", "until": "w67e", "text": "every word timed" }
+]
+```
+
+Use them when the words are about the picture: tracking, cutting out, the beat, a name. One at a time reads best.
+
+## Camera
+
+Your face is tracked in every layout. On top of that the camera pushes in slowly inside every shot (3.5 % over 7 s,
+reset at each cut), nods when something lands in a panel, and every other take after a jump cut is framed 9 % tighter
+(`"punch": false` turns that off). `"camera": false` turns the slow push and the nod off. `zooms` add deliberate
+push-ins on key lines.
 
 ## Scene types
 
@@ -143,6 +176,9 @@ The film ends `hold` seconds after `at` or 1.2 s after the last word, whichever 
 word that says it.
 
 ## Limits the build warns about
+
+- **dead air**: more than 4 s with nothing new on screen (a scene, an item, an overlay, a zoom, a background swap, a
+  jump-cut punch-in).
 
 - a scene shorter than 1 s, scenes that overlap (the earlier one is trimmed), more than 6 s with nothing new
 - no panel in the first 3 s after the cover (weak hook)

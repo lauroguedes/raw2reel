@@ -20,7 +20,7 @@ problem between a raw take and a reel. Everything runs locally except the option
 | Render | **Playwright + Chromium** | a browser animation has to become a frame-exact video | every frame drawn at its exact time, two subframes blended for motion blur, piped to ffmpeg | Apache 2.0 / BSD |
 | Mix | **numpy + ffmpeg loudnorm** | voice, music and effects at random levels sound amateur and get turned down by the platforms | voice compressed, music ducked under speech, effects on the engine's cues, two-pass loudness to -14 LUFS, -1 dBTP | |
 | Check | **audit** (raw2reel) | TikTok/Reels/Shorts buttons and captions cover the edges of the frame | every text box measured every 0.2 s against the safe area, a 36 px minimum and overlaps | Apache 2.0 |
-| Direct | **your agent** (Claude Code) | none of the above knows what the video should say | reads the take sheet, picks the takes, writes the storyboard, looks at the frames and fixes them | |
+| Direct | **your agent** (Claude Code, Codex, Cursor...) | none of the above knows what the video should say | reads the take sheet, picks the takes, writes the storyboard, looks at the frames and fixes them | |
 
 ## Models (downloaded once by `r2r setup`, cached in `~/.raw2reel`)
 

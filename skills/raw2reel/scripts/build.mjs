@@ -50,13 +50,13 @@ const asset = (p, what) => {
 };
 
 const TYPES = ['title', 'list', 'steps', 'stat', 'quote', 'compare', 'chips', 'terminal', 'image', 'sticker', 'behind'];
-const LAYOUTS = ['split', 'panel', 'behind'];   // the gaps between scenes are full-frame you
+const LAYOUTS = ['split', 'panel', 'badge', 'behind'];   // the gaps between scenes are full-frame you
 const assets = {};
 const scenes = (SB.scenes || []).map((s, k) => {
   const what = `scene ${k + 1} (${s.type})`;
   if (!TYPES.includes(s.type)) errors.push(`${what}: unknown type (one of ${TYPES.join(', ')})`);
   const layout = s.type === 'behind' ? 'behind' : (s.layout || 'split');
-  if (!LAYOUTS.includes(layout)) errors.push(`${what}: layout "${layout}" is not one of split, panel (full-frame you is simply the time between scenes)`);
+  if (!LAYOUTS.includes(layout)) errors.push(`${what}: layout "${layout}" is not one of split, panel, badge (full-frame you is simply the time between scenes)`);
   const o = { ...s, layout, t0: at(s.at, what), t1: at(s.until, what) };
   delete o.at; delete o.until;
   if (o.t0 == null || o.t1 == null) errors.push(`${what}: needs "at" and "until"`);
@@ -96,7 +96,6 @@ for (let k = 0; k < scenes.length; k++) {
   const s = scenes[k], n = scenes[k + 1];
   if (s.t1 - s.t0 < 1.0) warns.push(`scene at ${s.t0.toFixed(2)} s lasts ${(s.t1 - s.t0).toFixed(2)} s; give a panel at least 1 s`);
   if (n && s.t1 > n.t0 + 0.02) { warns.push(`scene at ${s.t0.toFixed(2)} s runs into the next one; trimmed to ${n.t0.toFixed(2)} s`); s.t1 = n.t0; }
-  if (n && n.t0 - s.t1 > 6) warns.push(`nothing new on screen from ${s.t1.toFixed(1)} to ${n.t0.toFixed(1)} s; add a scene, a zoom or a background change`);
 }
 if (!scenes.length || scenes[0].t0 > COVER + 3) warns.push('hook: no panel in the first 3 s after the cover');
 
@@ -111,6 +110,17 @@ const zooms = (SB.zooms || []).map((z, k) => ({ t0: at(z.at, `zoom ${k + 1}`), t
   for (const z of zooms) if (fillV * z.scale * 1.09 > 3.4)
     warns.push(`zoom at ${z.t0?.toFixed(2)} s: x${z.scale} on a ${face.W}x${face.H} source is a ${(fillV * z.scale).toFixed(1)}x blow-up in vertical (soft); keep it under x${Math.max(1, 3.4 / fillV / 1.09).toFixed(2)}`);
 }
+const OTYPES = ['facebox', 'outline', 'callout', 'pulse'];
+const overlays = (SB.overlays || []).map((o, k) => {
+  const what = `overlay ${k + 1} (${o.type})`;
+  if (!OTYPES.includes(o.type)) errors.push(`${what}: unknown type (one of ${OTYPES.join(', ')})`);
+  if ((o.type === 'outline' || o.type === 'pulse') && !matte) warns.push(`${what}: needs the matte; it will not show`);
+  if (o.type === 'callout' && !o.text) errors.push(`${what}: needs "text"`);
+  if (o.type === 'callout' && String(o.text || '').length > 28) warns.push(`${what}: "${o.text}" is long for a callout; keep it to 1-4 words`);
+  const r = { type: o.type, t0: at(o.at, what), t1: at(o.until, what), label: o.label || null, text: o.text || null, side: o.side || null };
+  if (r.t0 == null || r.t1 == null) errors.push(`${what}: needs "at" and "until"`);
+  return r;
+});
 let progress = null;
 if (SB.progress) {
   const p = SB.progress;
@@ -129,6 +139,22 @@ let dur = end ? Math.max(end.t0 + end.hold, lastWordFilm + 1.2) : lastWordFilm +
 dur = Math.min(dur, COVER + cut.duration + (end ? end.hold + 2 : 1));
 dur = +dur.toFixed(2);
 
+{   // something new on screen every 2-4 s: find the dead stretches
+  const ev = [COVER];
+  for (const s of scenes) { ev.push(s.t0); for (const it of s.items || []) if (it.t != null) ev.push(it.t); for (const l of s.lines || []) if (l.t != null) ev.push(l.t); if (s.at != null) ev.push(s.at);
+    for (const side of ['left', 'right']) for (const it of s[side]?.items || []) if (it.t != null) ev.push(it.t);
+    if (!(s.items || []).some(it => it.t != null) && (s.items || []).length > 1) for (let j = 1; j < s.items.length; j++) ev.push(s.t0 + 0.35 + j * 0.6);
+    ev.push(s.t1); }
+  for (const z of zooms) ev.push(z.t0, z.t1);
+  for (const b of background) ev.push(b.t);
+  for (const o of overlays) ev.push(o.t0);
+  for (const j of cut.joints || []) if (SB.punch !== false) ev.push(COVER + j);
+  if (progress) ev.push(...progress.times);
+  ev.push(end ? end.t0 : COVER + lastEnd);
+  const xs = ev.filter(v => v != null).sort((a, b) => a - b);
+  for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > 4 && xs[i - 1] < (end ? end.t0 : COVER + lastEnd))
+    warns.push(`dead air: nothing new on screen from ${xs[i - 1].toFixed(1)} to ${xs[i].toFixed(1)} s (${(xs[i] - xs[i - 1]).toFixed(1)} s); add an overlay, a zoom, an item or a scene`);
+}
 if (errors.length) { for (const e of errors) console.error(`error: ${e}`); for (const w of warns) console.error(`warn: ${w}`); process.exit(1); }
 
 const theme = Object.assign({}, typeof brief.colors === 'object' ? brief.colors : {}, SB.theme || {});
@@ -136,7 +162,7 @@ const data = {
   title: SB.title || brief.title || '', slug: SB.slug || brief.slug || 'video', cover: COVER, dur,
   src: { w: face.W, h: face.H, fps: cut.fps, n: nFrames }, face: face.smooth, head: matte ? head : null, matte,
   words: words.map(w => ({ w: w.w, s: w.s, e: w.e })), joints: cut.joints, beats: beats.beats, bpm: beats.bpm, theme,
-  story: { scenes, zooms, background, progress, end, captions: SB.captions !== false, punch: SB.punch !== false,
+  story: { scenes, zooms, background, overlays, progress, end, camera: SB.camera !== false, captions: SB.captions !== false, punch: SB.punch !== false,
     watermark: SB.watermark || null, coverCard: { title: SB.cover?.title || SB.title || '', kicker: SB.cover?.kicker || '' }, assets },
 };
 mkdirSync(FILM, { recursive: true });

@@ -1,18 +1,8 @@
 {
   "name": "raw2reel",
-  "version": "0.1.2",
-  "description": "Raw talking-head video + a theme -> a finished motion-graphics reel (split screen, word-synced captions, text behind you, face-tracked zooms, beat-synced sound), vertical and landscape. A Claude Code agent skill built on SAM 2, BEN2, Whisper, YuNet, librosa, Playwright and ffmpeg.",
+  "version": "0.2.0",
+  "description": "Raw talking-head video + a theme -> a finished motion-graphics reel (split screen, live tool overlays, word-synced captions, text behind you, face-tracked camera, beat-synced sound), vertical and landscape. An agent skill (Claude Code, Codex, Cursor and others) built on SAM 2, BEN2, Whisper, YuNet, librosa, Playwright and ffmpeg.",
   "type": "module",
-  "bin": {
-    "raw2reel": "bin/raw2reel.mjs"
-  },
-  "files": [
-    "bin",
-    "skills",
-    "README.md",
-    "LICENSE",
-    "NOTICE"
-  ],
   "engines": {
     "node": ">=18"
   },
@@ -38,6 +28,10 @@
     "motion-graphics",
     "captions",
     "sam2",
-    "whisper"
-  ]
+    "whisper",
+    "codex",
+    "cursor",
+    "agent-skills"
+  ],
+  "private": true
 }

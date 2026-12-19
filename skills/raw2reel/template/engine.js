@@ -137,6 +137,8 @@
   const words = D.words.map(w => ({ w: w.w, s: w.s + COVER, e: w.e + COVER }));
   const joints = (D.joints || []).map(j => j + COVER);
   const beats = D.beats || [];
+  // 1 on a beat, decaying to 0 before the next: what makes lit things breathe with the music
+  const beatPulse = t => { let last = -9; for (const b of beats) { if (b > t) break; last = b; } return Math.exp(-(t - last) * 9); };
   const snapBeat = (t, win = 0.18) => {
     let best = t, bd = win;
     for (const b of beats) { const d = Math.abs(b - t); if (d < bd) { bd = d; best = b; } }
@@ -156,9 +158,16 @@
   const FILL = Math.max(W / SW, H / SH);
   const BZ = D.matte ? clamp(LAND ? 0.72 : Math.min(0.72, (W * 2 / SW) / FILL), 0.3, 1) : 1;
   GEO.behind = Object.assign({}, GEO.full, { z: BZ });
+  // badge: the graphics take the whole frame and you keep talking in a round window in the corner
+  const BADGE = LAND ? { x: SAFE.x + 150, y: SAFE.y + SAFE.h - 150, r: 150 } : { x: SAFE.x + 140, y: SAFE.y + SAFE.h - 150, r: 140 };
+  {
+    const cx0 = BADGE.x + BADGE.r + 40;
+    GEO.badge = { pres: GEO.panel.pres, face: [0.5, 0.4], panel: 1, cap: [(cx0 + SAFE.x + SAFE.w) / 2, BADGE.y + 20, SAFE.x + SAFE.w - cx0] };
+  }
   const PANEL = {   // where a panel scene draws its content, per layout
     split: LAND ? { x: SAFE.x, y: SAFE.y + 24, w: SEAM - SAFE.x - 72, h: SAFE.h - 48 } : { x: SAFE.x, y: SAFE.y, w: SAFE.w, h: SEAM - 128 - SAFE.y },
     panel: LAND ? { x: SAFE.x + 80, y: SAFE.y + 24, w: SAFE.w - 160, h: SAFE.h - 48 } : { x: SAFE.x, y: SAFE.y, w: SAFE.w, h: SAFE.h },
+    badge: LAND ? { x: SAFE.x + 80, y: SAFE.y + 24, w: SAFE.w - 160, h: SAFE.h - 48 - 330 } : { x: SAFE.x, y: SAFE.y, w: SAFE.w, h: SAFE.h - 350 },
   };
   const TR = 0.42;   // layout transition length
   // layout timeline: cover = full, each scene its layout, gaps = full, end card = panel
@@ -185,8 +194,9 @@
     const k = segAt(t), cur = geoOf(segs[k].layout);
     const prev = k > 0 ? geoOf(segs[k - 1].layout) : cur;
     const p = k > 0 ? ease.inOut(inv(segs[k].t, segs[k].t + TR, t)) : 1;
-    const L = (a, b) => a.map((v, i) => lerp(v, b[i], p));
-    return { layout: segs[k].layout, p, pres: L(prev.pres, cur.pres), face: L(prev.face, cur.face), cap: L(prev.cap, cur.cap), panel: lerp(prev.panel, cur.panel, p),
+    const ps = k > 0 ? spring(t - segs[k].t, 170, 19) : 1;   // positions: a spring, so the frame lands with a little life
+    const L = (a, b, q = ps) => a.map((v, i) => lerp(v, b[i], q));
+    return { layout: segs[k].layout, p, ps, t0: segs[k].t, pres: L(prev.pres, cur.pres), face: L(prev.face, cur.face, p), cap: L(prev.cap, cur.cap, p), panel: lerp(prev.panel, cur.panel, p),
       z: lerp(prev.z || 1, cur.z || 1, p), from: segs[k - 1] ? segs[k - 1].layout : segs[k].layout };
   }
 
@@ -218,18 +228,26 @@
   }
   let matteOK = true;
   const behindAt = t => SCENES.find(sc => sc.layout === 'behind' && t >= sc.ts - 0.05 && t < sc.t1 + 0.3);
-  const needsMatte = t => D.matte && (t < COVER ? !LAND : bgAt(t)[0].style !== 'original' || bgAt(t)[2] < 1 || !!behindAt(t) || geometry(t).z < 0.999);
+  const OVL = S.overlays || [];
+  const ovlAt = (t, type) => OVL.filter(o => (!type || o.type === type) && t >= o.t0 - 0.05 && t < o.t1 + 0.4);
+  const needsMatte = t => D.matte && (t < COVER ? !LAND : bgAt(t)[0].style !== 'original' || bgAt(t)[2] < 1 || !!behindAt(t) || geometry(t).z < 0.999
+    || ovlAt(t).some(o => o.type === 'outline' || o.type === 'pulse'));
 
   /* ---------- the presenter ---------- */
+  const REVEALS = [];   // moments something lands in a panel (filled once the panel helpers exist)
   function zoomAt(t) {
     let z = 1;
     for (const zz of S.zooms || []) {
       const e = ease.out(inv(zz.t0, zz.t0 + 0.28, t)) * (1 - ease.inOut(inv(zz.t1, zz.t1 + 0.32, t)));
       z *= 1 + (zz.scale - 1) * e;
     }
-    if (S.punch !== false) {   // jump cuts become punch-ins: every other take is framed 9 % tighter
-      let n = 0; for (const j of joints) if (t >= j) n++;
-      if (n % 2 === 1) z *= 1.09;
+    let n = 0, shot = COVER;
+    for (const j of joints) if (t >= j) { n++; shot = j; }
+    if (S.punch !== false && n % 2 === 1) z *= 1.09;   // jump cuts become punch-ins: every other take is framed 9 % tighter
+    if (S.camera !== false) {
+      for (const sg of segs) if (sg.t <= t && sg.t > shot) shot = sg.t;
+      z *= 1 + 0.035 * ease.inOut(inv(shot, shot + 7, t));     // a slow push inside every shot: the frame never sits dead
+      for (const r of REVEALS) if (t > r && t < r + 0.45) z *= 1 + 0.018 * Math.sin(Math.PI * (t - r) / 0.45);   // the panel lands, the camera nods
     }
     return z;
   }
@@ -288,14 +306,119 @@
       ctx.save(); ctx.globalAlpha *= p; drawBackdrop(cur, t, rect, P, fimg); ctx.restore();
       const bh = behindAt(t);
       if (bh) drawBehindText(bh, t);
+      for (const o of ovlAt(t, 'pulse')) drawPulse(o, t, P);
       ctx.drawImage(cutout(fimg, cimg), P.ox, P.oy, SW * P.s, SH * P.s);
+      for (const o of ovlAt(t, 'outline')) drawOutline(o, t, P, cimg);
     } else if (fimg) {
       ctx.drawImage(fimg, P.ox, P.oy, SW * P.s, SH * P.s);
       const bh = behindAt(t);
       if (bh) { matteOK = false; drawBehindText(bh, t); matteOK = true; }   // no matte: the words go in front
     }
+    for (const o of ovlAt(t, 'facebox')) drawFacebox(o, t, P, rect);
     ctx.restore();
+    for (const o of ovlAt(t, 'callout')) drawCallout(o, t, P, rect);
     return P;
+  }
+
+  /* ---------- overlays: the tools at work, drawn on the footage ---------- */
+  const ovA = (o, t) => clamp(Math.min(fadeIn(t, o.t0, 0.15), 1 - inv(o.t1, o.t1 + 0.3, t)));
+  const SIL = document.createElement('canvas'); SIL.width = SW; SIL.height = SH;
+  const sctx = SIL.getContext('2d');
+  function drawOutline(o, t, P, cimg) {   // segmentation: you, tinted in the accent, swept in top to bottom like a scan
+    const a = ovA(o, t); if (a <= 0.01) return;
+    sctx.globalCompositeOperation = 'copy'; sctx.drawImage(cimg, 0, 0, SW, SH);
+    sctx.globalCompositeOperation = 'source-in'; sctx.fillStyle = TH.accent; sctx.fillRect(0, 0, SW, SH);
+    sctx.globalCompositeOperation = 'source-over';
+    const sw = ease.inOut(inv(o.t0, o.t0 + 0.9, t)), y0 = P.oy, h = SH * P.s, ys = y0 + h * sw;
+    ctx.save(); ctx.globalAlpha *= a;
+    ctx.save(); ctx.beginPath(); ctx.rect(P.ox, y0, SW * P.s, ys - y0); ctx.clip();
+    ctx.globalAlpha *= 0.16 + 0.24 * (1 - inv(o.t0 + 0.9, o.t0 + 1.6, t)) + 0.08 * beatPulse(t);
+    ctx.drawImage(SIL, P.ox, P.oy, SW * P.s, SH * P.s);
+    ctx.restore();
+    if (sw > 0 && sw < 1) { ctx.fillStyle = TH.accent; ctx.globalAlpha *= 0.9; ctx.fillRect(P.ox, ys - 3, SW * P.s, 6); }
+    ctx.restore();
+  }
+  function drawPulse(o, t, P) {   // the beat, as rings spreading out from behind you
+    const a = ovA(o, t); if (a <= 0.01) return;
+    ctx.save(); ctx.strokeStyle = TH.accent;
+    for (const b of beats) {
+      if (b < o.t0 - 0.05 || b > Math.min(t, o.t1)) continue;
+      const e = (t - b) / 1.1; if (e > 1) continue;
+      ctx.globalAlpha = a * 0.55 * (1 - e); ctx.lineWidth = 10 * (1 - e) + 2;
+      ctx.beginPath(); ctx.arc(P.fx, P.fy, P.fs * (0.9 + 2.6 * ease.out(e)), 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawFacebox(o, t, P, rect) {   // face tracking: brackets locked on the face, with its position read out
+    const a = ovA(o, t); if (a <= 0.01) return;
+    const e = pop(t, o.t0, 260, 20), hw = P.fs * 0.44 * (1 + 0.6 * (1 - clamp(e))), hh = hw * 1.25;
+    const cx = P.fx, cy = P.fy - P.fs * 0.05, L = hw * 0.36;
+    ctx.save(); ctx.globalAlpha *= a; ctx.strokeStyle = TH.accent; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const x = cx + sx * hw, y = cy + sy * hh;
+      ctx.beginPath(); ctx.moveTo(x, y - sy * L); ctx.lineTo(x, y); ctx.lineTo(x - sx * L, y); ctx.stroke();
+    }
+    ctx.globalAlpha *= 0.6; ctx.lineWidth = 3;   // crosshair
+    ctx.beginPath(); ctx.moveTo(cx - 18, cy); ctx.lineTo(cx + 18, cy); ctx.moveTo(cx, cy - 18); ctx.lineTo(cx, cy + 18); ctx.stroke();
+    ctx.restore();
+    const f = D.face[frameAt(t)] || [SW / 2, SH / 2];
+    const lab = String(o.label || 'FACE').toUpperCase(), xy = `x ${(f[0] / SW).toFixed(2)}  y ${(f[1] / SH).toFixed(2)}`;
+    // label and live position on one row above the box (never down where the captions are)
+    const cwid = tw(lab, 36, MONO, 700, 0.02) + 36 * 1.24, xw = tw(xy, 36, MONO, 500);
+    const lx = clamp(cx - hw + (cy - hh - 78 < SAFE.y + (LAND ? 70 : 0) ? 24 : 0), SAFE.x, SAFE.x + SAFE.w - cwid - 16 - xw);
+    let ly = cy - hh - 78;
+    const lmin = Math.max(SAFE.y + (LAND ? 70 : 0), rect[1] + 24);   // inside the frame you are in, clear of the watermark
+    if (ly < lmin) ly = Math.max(lmin, cy - hh + 22);   // no room above: inside the box, under its top edge
+    ctx.save(); ctx.globalAlpha *= a * fadeIn(t, o.t0 + 0.15, 0.2);
+    chip(lab, lx, ly, 36, { fill: TH.accent, color: TH.accentInk });
+    ctx.restore();
+    text(xy, lx + cwid + 16, ly + 40, 36, { fam: MONO, w: 500, color: TH.ink, alpha: a * fadeIn(t, o.t0 + 0.25, 0.2), stroke: 6 });
+  }
+  function drawCallout(o, t, P, rect) {   // a label pinned beside your face, on a leader line
+    const a = ovA(o, t); if (a <= 0.01 || !o.text) return;
+    const [x, y, w, h] = rect, size = 44;
+    const tw0 = tw(String(o.text), size, DISP, 700) + 56;
+    const roomR = Math.min(x + w, SAFE.x + SAFE.w) - (P.fx + P.fs * 0.9), roomL = (P.fx - P.fs * 0.9) - Math.max(x, SAFE.x);
+    let side = o.side || (roomR >= roomL ? 'right' : 'left');
+    if (Math.max(roomR, roomL) < 280 && !o.side) side = 'top';   // no room beside the face: above the head
+    const top = SAFE.y + (LAND || !S.watermark ? 0 : 0) + (LAND && S.watermark ? 60 : 0);
+    const bw = side === 'top' ? Math.min(tw0, SAFE.w) : Math.min(tw0, Math.max(roomR, roomL) - 20, SAFE.w);
+    const bx = side === 'top' ? clamp(P.fx - bw / 2, SAFE.x, SAFE.x + SAFE.w - bw)
+      : side === 'right' ? Math.min(SAFE.x + SAFE.w - bw, P.fx + P.fs * 0.75) : Math.max(SAFE.x, P.fx - P.fs * 0.75 - bw);
+    const by = side === 'top' ? clamp(P.fy - P.fs * 1.25 - 76, Math.max(y, top), Math.min(y + h, SAFE.y + SAFE.h) - 80)
+      : clamp(P.fy - 38 - P.fs * 0.35, Math.max(y, top), Math.min(y + h, SAFE.y + SAFE.h) - 80);
+    const e = pop(t, o.t0, 280, 20), line = ease.out(inv(o.t0, o.t0 + 0.25, t));
+    const ax = side === 'top' ? P.fx : side === 'right' ? P.fx + P.fs * 0.4 : P.fx - P.fs * 0.4, ay = side === 'top' ? P.fy - P.fs * 0.75 : P.fy - P.fs * 0.15;
+    const ex = side === 'top' ? bx + bw / 2 : side === 'right' ? bx : bx + bw, ey = side === 'top' ? by + 76 : by + 38;
+    ctx.save(); ctx.globalAlpha *= a;
+    ctx.strokeStyle = TH.accent; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(lerp(ax, ex, line), lerp(ay, ey, line)); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ax, ay, 8, 0, Math.PI * 2); ctx.fillStyle = TH.accent; ctx.fill();
+    if (e > 0.001) {
+      ctx.translate(ex, ey); ctx.scale(e, e); ctx.translate(-ex, -ey);
+      const f = fit(String(o.text), bw - 56, 1, size, 36);
+      box(bx, by, bw, 76, 38, TH.card, TH.accent, 3);
+      text(f.lines[0], bx + bw / 2, by + 38 + f.size * 0.36, f.size, { align: 'center', audit: e > 0.9 });
+    }
+    ctx.restore();
+  }
+  function drawBadge(t, G) {   // badge layout: you, in a round window, still talking
+    const into = G.layout === 'badge', from = G.from === 'badge';
+    if (!into && !from) return;
+    const s = into ? spring(t - G.t0 - 0.12, 220, 17) : 1 - ease.inOut(inv(G.t0, G.t0 + 0.25, t));
+    if (s <= 0.01) return;
+    const i = frameAt(t), fimg = IMG[FR(i)]; if (!fimg) return;
+    const f = D.face[i] || [SW / 2, SH / 2, SH / 4], cw = Math.min(SW, SH, f[2] * 2.7);
+    const sx = clamp(f[0] - cw / 2, 0, SW - cw), sy = clamp(f[1] - cw * 0.45, 0, SH - cw), R = BADGE.r;
+    GROUP = 'badge';
+    ctx.save(); ctx.translate(BADGE.x, BADGE.y); ctx.scale(s, s);
+    const bp = beatPulse(t);   // a ring that breathes on the beat
+    ctx.save(); ctx.globalAlpha *= 0.35 * bp; ctx.strokeStyle = TH.accent; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, R + 10 + 16 * (1 - bp), 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fillStyle = TH.card; ctx.fill();
+    ctx.save(); ctx.clip(); ctx.drawImage(fimg, sx, sy, cw, cw, -R, -R, 2 * R, 2 * R); ctx.restore();
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.strokeStyle = TH.accent; ctx.lineWidth = 6; ctx.stroke();
+    ctx.restore();
   }
   function behindLayout(sc) {   // computed once per scene: the words hold still while you move in front of them
     if (sc._bl) return sc._bl;
@@ -371,18 +494,29 @@
     const wid = tw(full, size);
     if (wid > maxW) size = Math.max(44, size * maxW / wid);
     const sp = tw(' ', size), total = tw(full, size);
-    const k = 0.92 + 0.08 * ease.out(inv(c.t0, c.t0 + 0.12, t));
-    ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(cx, cy); ctx.scale(k, k);
+    const k = 0.92 + 0.08 * ease.out(inv(c.t0, c.t0 + 0.12, t)), rise = (1 - ease.out(inv(c.t0, c.t0 + 0.16, t))) * 18;
+    ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(cx, cy - rise); ctx.scale(k, k);   // drops in from just above
     let x = -total / 2;
     c.forEach((w, i) => {
       const on = t >= w.s - 0.03 && (i === c.length - 1 || t < c[i + 1].s - 0.03);
-      x += text(w.w, x, 0, size, { color: on ? TH.accent : TH.ink, stroke: 10 * U, shadow: 16 }) + sp;
+      const ww = tw(w.w, size), bump = t >= w.s - 0.03 ? 0.1 * Math.sin(Math.PI * inv(w.s - 0.03, w.s + 0.2, t)) : 0;   // the spoken word pops
+      ctx.save(); ctx.translate(x + ww / 2, 0); ctx.scale(1 + bump, 1 + bump);
+      text(w.w, -ww / 2, 0, size, { color: on ? TH.accent : TH.ink, stroke: 10 * U, shadow: 16 });
+      ctx.restore();
+      x += ww + sp;
     });
     ctx.restore();
   }
 
   /* ---------- panel scenes ---------- */
   const itemTimes = (sc, n) => (sc.items || []).map((it, k) => it.t != null ? it.t : sc.ts + 0.35 + k * Math.min(0.7, Math.max(0.3, (sc.t1 - sc.ts - 0.8) / Math.max(1, n))));
+  for (const sc of SCENES) {
+    if (sc.layout === 'behind') continue;
+    const n = (sc.items || []).length;
+    if (n) itemTimes(sc, n).forEach(x => REVEALS.push(x));
+    if (sc.at != null) REVEALS.push(sc.at);
+  }
+  if (S.progress) S.progress.times.forEach(x => REVEALS.push(x));
   function header(sc, t, b, y) {   // kicker + title at the top of a panel; returns the y below it
     if (sc.kicker) {
       const a = fadeIn(t, sc.ts + 0.05);
@@ -645,9 +779,9 @@
     ctx.save(); ctx.globalAlpha *= alpha * fadeIn(t, PG.times[0] - 0.4, 0.3);
     text(label, b.x, b.y + ch / 2 + 13, 36, { fam: MONO, color: TH.mute, track: 0.04 });
     for (let k = 0; k < n; k++) {
-      const lit = pop(t, PG.times[k], 300, 20), on = t >= PG.times[k];
+      const lit = pop(t, PG.times[k], 300, 20), on = t >= PG.times[k], newest = on && k === done - 1;
       const x = x0 + k * (cw + gap);
-      ctx.save(); const s2 = 1 + 0.12 * Math.sin(Math.PI * clamp(lit)); ctx.translate(x + cw / 2, y0 + ch / 2); ctx.scale(s2, s2);
+      ctx.save(); const s2 = 1 + 0.12 * Math.sin(Math.PI * clamp(lit)) + (newest ? 0.05 * beatPulse(t) : 0); ctx.translate(x + cw / 2, y0 + ch / 2); ctx.scale(s2, s2);
       box(-cw / 2, -ch / 2, cw, ch, 12, on ? TH.accent : TH.card2, null);
       text(String(k + 1).padStart(2, '0'), 0, 13, 36, { fam: MONO, align: 'center', color: on ? TH.accentInk : TH.mute });
       ctx.restore();
@@ -756,18 +890,27 @@
     // panel background texture: a faint grid, so the panel reads as a surface, not a hole
     if (G.panel > 0.01) {
       ctx.save(); ctx.globalAlpha = G.panel * 0.5; ctx.strokeStyle = TH.card; ctx.lineWidth = 2;
+      const gy = (t * 14) % 60;   // the grid drifts slowly: the panel is never a still
       for (let x = 60; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-      for (let y = 60; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      for (let y = 60 - gy; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
       ctx.restore();
     }
     // the presenter
     GROUP = 'presenter';
     drawPresenter(t, G.pres, G.face, G.z);
-    if (G.layout === 'split' || G.from === 'split') {   // seam line between panel and presenter
+    if (G.layout === 'split' || G.from === 'split') {   // seam line between panel and presenter, with a light running along it
       ctx.save(); ctx.globalAlpha = G.layout === 'split' ? G.p : 1 - G.p; ctx.fillStyle = TH.accent;
       if (LAND) ctx.fillRect(G.pres[0] - 2, 0, 4, H); else ctx.fillRect(0, G.pres[1] - 2, W, 4);
+      const run = inv(G.t0, G.t0 + 0.7, t);
+      if (G.layout === 'split' && run < 1) {
+        const L0 = LAND ? H : W, c = L0 * ease.out(run), g = LAND ? ctx.createLinearGradient(0, c - 300, 0, c) : ctx.createLinearGradient(c - 300, 0, c, 0);
+        g.addColorStop(0, TH.accent + '00'); g.addColorStop(1, '#FFFFFF');
+        ctx.fillStyle = g; ctx.globalAlpha *= 1 - run;
+        if (LAND) ctx.fillRect(G.pres[0] - 5, c - 300, 10, 300); else ctx.fillRect(c - 300, G.pres[1] - 5, 300, 10);
+      }
       ctx.restore();
     }
+    drawBadge(t, G);
     // the panel scene(s)
     const pgSpace = layout => {
       const b = Object.assign({}, PANEL[layout] || PANEL.split);
@@ -777,12 +920,17 @@
       for (const sc of SCENES) {
         if (sc.layout === 'behind' || sc.layout === 'full') continue;
         if (t < sc.ts || t > sc.t1 + 0.16) continue;
+        if (sc.layout === 'badge' && t < sc.ts + 0.05) continue;
         const b = pgSpace(sc.layout);
         const pa = G.panel;
         const hud = drawProgress(t, b, pa * (1 - inv(sc.t1, sc.t1 + 0.3, t)));
         if (hud) { b.y += hud; b.h -= hud; }
-        const out = inv(sc.t1, sc.t1 + 0.16, t);
-        ctx.save(); ctx.globalAlpha = pa * (1 - out); ctx.translate(0, -out * 30);
+        const out = ease.out(inv(sc.t1, sc.t1 + 0.16, t));
+        ctx.save(); ctx.globalAlpha = clamp(pa) * (1 - out); ctx.translate(0, -out * 60);
+        // the content keeps moving while it is on screen: a slow push (inset, so it never grows past the safe area)
+        b.x += 10; b.y += 10; b.w -= 20; b.h -= 20;
+        const push = 1 + 0.02 * ease.inOut(inv(sc.ts, sc.t1, t)), pcx = b.x + b.w / 2, pcy = b.y + b.h / 2;
+        ctx.translate(pcx, pcy); ctx.scale(push, push); ctx.translate(-pcx, -pcy);
         GROUP = `scene${sc.k}`;
         (DRAW[sc.type] || (() => {}))(sc, t, b);
         ctx.restore();
@@ -833,6 +981,7 @@
       if (sc.type === 'sticker') add(sc.at != null ? sc.at : sc.ts + 0.1, 'pop', 0.7);
     }
     if (PG) PG.times.forEach(x => add(x, 'tick', 0.3));
+    for (const o of OVL) add(o.t0, { outline: 'whoosh', facebox: 'tick', callout: 'pop' }[o.type] || 'tick', 0.38);
     if (S.end) {
       add(S.end.t0, 'riser', 0.45);
       (S.end.btnTimes || []).forEach(x => add(x, 'tick', 0.35));
