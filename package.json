@@ -1,6 +1,6 @@
 {
   "name": "raw2reel",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Raw talking-head video + a theme -> a finished motion-graphics reel (split screen, live tool overlays, word-synced captions, text behind you, face-tracked camera, beat-synced sound), vertical and landscape. An agent skill (Claude Code, Codex, Cursor and others) built on SAM 2, BEN2, Whisper, YuNet, librosa, Playwright and ffmpeg.",
   "type": "module",
   "engines": {

@@ -48,6 +48,7 @@
 
   /* ---------- text (every text box is recorded for AUDIT) ---------- */
   let REC = null, GROUP = '';
+  const CENTRE = new Map();
   const font = (size, fam = DISP, w = 700) => `${w} ${size}px ${fam}`;
   function tw(str, size, fam = DISP, w = 700, track = 0) {
     ctx.save(); ctx.font = font(size, fam, w); ctx.letterSpacing = `${track * size}px`;
@@ -490,16 +491,16 @@
     }
     const [cx, cy, maxW] = cap;
     let size = LAND ? 54 : 60;
-    const full = c.map(w => w.w).join(' ');
-    const wid = tw(full, size);
+    const span = sz => c.reduce((a, w) => a + tw(w.w, sz), 0) + tw(' ', sz) * 1.35 * (c.length - 1);   // spaces widened: room for the pop
+    const wid = span(size);
     if (wid > maxW) size = Math.max(44, size * maxW / wid);
-    const sp = tw(' ', size), total = tw(full, size);
+    const sp = tw(' ', size) * 1.35, total = span(size);
     const k = 0.92 + 0.08 * ease.out(inv(c.t0, c.t0 + 0.12, t)), rise = (1 - ease.out(inv(c.t0, c.t0 + 0.16, t))) * 18;
     ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(cx, cy - rise); ctx.scale(k, k);   // drops in from just above
     let x = -total / 2;
     c.forEach((w, i) => {
       const on = t >= w.s - 0.03 && (i === c.length - 1 || t < c[i + 1].s - 0.03);
-      const ww = tw(w.w, size), bump = t >= w.s - 0.03 ? 0.1 * Math.sin(Math.PI * inv(w.s - 0.03, w.s + 0.2, t)) : 0;   // the spoken word pops
+      const ww = tw(w.w, size), bump = t >= w.s - 0.03 ? 0.07 * Math.sin(Math.PI * inv(w.s - 0.03, w.s + 0.2, t)) : 0;   // the spoken word pops
       ctx.save(); ctx.translate(x + ww / 2, 0); ctx.scale(1 + bump, 1 + bump);
       text(w.w, -ww / 2, 0, size, { color: on ? TH.accent : TH.ink, stroke: 10 * U, shadow: 16 });
       ctx.restore();
@@ -912,6 +913,21 @@
     }
     drawBadge(t, G);
     // the panel scene(s)
+    // how far down to move a scene so its finished content sits in the middle of its box. A pure function of the
+    // scene and the box (memoised, not state between frames): the scene is drawn once, fully revealed, with nothing painted
+    function centreOff(sc, b) {
+      const key = `${sc.k}|${b.y}|${b.h}`;
+      if (CENTRE.has(key)) return CENTRE.get(key);
+      const keep = REC, g = GROUP; REC = [];
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 0, 0); ctx.clip(); ctx.globalAlpha = 1;
+      try { (DRAW[sc.type] || (() => {}))(sc, Math.max(sc.ts, sc.t1 - 0.02), Object.assign({}, b)); } catch (e) { /* measuring only */ }
+      ctx.restore();
+      const bottom = REC.length ? Math.max(...REC.map(r => r.y1)) + (sc.type === 'terminal' ? 40 : 12) : b.y + b.h;
+      REC = keep; GROUP = g;
+      const off = clamp((b.y + b.h - bottom) / 2, 0, b.h * 0.35);
+      CENTRE.set(key, off);
+      return off;
+    }
     const pgSpace = layout => {
       const b = Object.assign({}, PANEL[layout] || PANEL.split);
       return b;
@@ -932,6 +948,11 @@
         const push = 1 + 0.02 * ease.inOut(inv(sc.ts, sc.t1, t)), pcx = b.x + b.w / 2, pcy = b.y + b.h / 2;
         ctx.translate(pcx, pcy); ctx.scale(push, push); ctx.translate(-pcx, -pcy);
         GROUP = `scene${sc.k}`;
+        // full-frame panels (badge, panel): centre the content in the space instead of leaving the bottom empty
+        if ((sc.layout === 'badge' || sc.layout === 'panel') && !['image', 'sticker'].includes(sc.type)) {
+          const off = centreOff(sc, b);
+          b.y += off;
+        }
         (DRAW[sc.type] || (() => {}))(sc, t, b);
         ctx.restore();
       }

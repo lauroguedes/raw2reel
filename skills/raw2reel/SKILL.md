@@ -118,6 +118,8 @@ How to direct it (motion is the point: a reel that sits still for 4 s feels dead
 - **Show, on the footage, what is being said**: when the speaker talks about their face, framing or tracking, a
   `facebox`; about cutting them out or the background, an `outline` scan; about music or rhythm, `pulse` rings; a name
   or a short fact about them, a `callout`. Use one overlay at a time, 1.5-5 s each, anchored to the words.
+- **Fill what you show**: a terminal gets 3-5 lines with output lines (`> ...`), a list 3-5 items, chips 4-8; a panel
+  with one short line looks empty, so use a `title` or a `callout` instead.
 - **Mix the layouts**: full-frame you, `split`, `badge` (graphics-heavy moments: steps, terminal, chips), `behind`
   (punchline) and `panel` (rarely, it hides the speaker). Don't run more than two scenes of the same layout in a row.
 - **Panels say the idea, not the transcript**: 2-6 words per line, ≤ 6 items, numbers as `stat`, sequences as `steps`,
