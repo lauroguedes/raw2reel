@@ -18,8 +18,14 @@ const PLAYWRIGHT = '1.56.1';
 const ENV = {
   ...process.env, R2R_HOME: HOME, R2R_WORK: WORK, HF_HOME: join(HOME, 'hf'), TORCH_HOME: join(HOME, 'torch'),
   HF_HUB_DISABLE_TELEMETRY: '1', TOKENIZERS_PARALLELISM: 'false', PYTORCH_ENABLE_MPS_FALLBACK: '1', PYTHONUNBUFFERED: '1',
+  // caches that libraries write on their own (numba for librosa, matplotlib, fontconfig) go in the project's work folder,
+  // so a sandboxed agent (Codex: writes only inside the project) can run every step
+  NUMBA_CACHE_DIR: join(WORK, '.cache', 'numba'), MPLCONFIGDIR: join(WORK, '.cache', 'mpl'), XDG_CACHE_HOME: join(WORK, '.cache'),
+  PYTHONDONTWRITEBYTECODE: '1',
 };
 const [cmd = 'help', ...rest] = process.argv.slice(2);
+// after setup the models are on disk: no network needed (sandboxes block it), except setup and a new Whisper model
+if (existsSync(join(HOME, 'hf', 'hub')) && !['setup', 'doctor'].includes(cmd) && !rest.includes('--model')) ENV.HF_HUB_OFFLINE = '1';
 const opt = (k, d) => { const i = rest.indexOf(`--${k}`); return i >= 0 && rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[i + 1] : d; };
 const flag = k => rest.includes(`--${k}`);
 const say = m => console.log(m);

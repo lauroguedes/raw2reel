@@ -14,10 +14,15 @@ import urllib.request
 
 HOME = os.path.expanduser(os.environ.get('R2R_HOME', '~/.raw2reel'))
 MODELS = os.path.join(HOME, 'models')
-TMP = os.path.join(HOME, 'tmp')
 WORK = os.path.abspath(os.environ.get('R2R_WORK', 'r2r'))
-for _d in (MODELS, TMP):
-    os.makedirs(_d, exist_ok=True)
+# scratch files go in the project's work folder, never in $R2R_HOME: agents that sandbox their commands
+# (Codex and others) can only write inside the project, and $R2R_HOME stays read-only after setup
+TMP = os.path.join(WORK, 'tmp')
+os.makedirs(TMP, exist_ok=True)
+try:
+    os.makedirs(MODELS, exist_ok=True)
+except OSError:
+    pass
 
 # Files fetched by URL are pinned by sha256. Hugging Face models are pinned by commit in the step that uses them.
 FILES = {
