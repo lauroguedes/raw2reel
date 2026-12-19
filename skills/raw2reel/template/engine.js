@@ -63,11 +63,26 @@
     if (cur) lines.push(cur);
     return lines;
   }
-  // biggest size from max down to min that fits in maxLines lines of maxW
+  // same number of lines at the narrowest width: "Know tools, / direct better", never "Know tools, direct / better"
+  const BAL = new Map();
+  function balance(str, maxW, size, n, fam, w, track) {
+    if (n < 2) return wrap(str, maxW, size, fam, w, track);
+    const key = [str, maxW, size, n, fam, w, track].join('|');
+    if (!BAL.has(key)) {
+      let lo = 0, hi = maxW;
+      for (let k = 0; k < 14; k++) {
+        const mid = (lo + hi) / 2, l = wrap(str, mid, size, fam, w, track);
+        if (l.length <= n && l.every(x => tw(x, size, fam, w, track) <= mid)) hi = mid; else lo = mid;
+      }
+      BAL.set(key, wrap(str, hi, size, fam, w, track));
+    }
+    return BAL.get(key);
+  }
+  // biggest size from max down to min that fits in maxLines lines of maxW, lines balanced
   function fit(str, maxW, maxLines, max, min, fam = DISP, w = 700, track = 0) {
     for (let size = max; size >= min; size -= 2) {
       const lines = wrap(str, maxW, size, fam, w, track);
-      if (lines.length <= maxLines && lines.every(l => tw(l, size, fam, w, track) <= maxW)) return { size, lines };
+      if (lines.length <= maxLines && lines.every(l => tw(l, size, fam, w, track) <= maxW)) return { size, lines: balance(str, maxW, size, lines.length, fam, w, track) };
     }
     let size = min, lines = wrap(str, maxW, size, fam, w, track);
     const widest = Math.max(...lines.map(l => tw(l, size, fam, w, track)));
