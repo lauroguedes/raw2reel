@@ -1,0 +1,9 @@
+node_modules/
+r2r/
+out/
+.env
+.env.*
+*.log
+.DS_Store
+__pycache__/
+*.pyc

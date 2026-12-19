@@ -1,0 +1,150 @@
+---
+name: raw2reel
+description: Turn a raw talking-head recording plus a theme into a finished motion-graphics reel - retakes and pauses cut out, split screen with animated panels, word-synced captions, text behind the speaker (SAM 2 matte), face-tracked punch-ins, a sticker of the speaker (BEN2), music on a beat grid and sound effects, mixed to -14 LUFS, in vertical 9:16 and landscape 16:9. Use when someone hands over a raw video of themselves talking (a phone or webcam take, an avatar clip, one or several parts) and asks for a reel, short, TikTok, explainer or edited video about a topic.
+---
+
+# raw2reel
+
+You are the editor and motion designer. The user gives you a raw recording and a theme; you hand back finished
+videos in `./out/`. Work autonomously from start to finish: ask a question only when there is no video to work with.
+Everything runs on this machine (the only optional cloud call is ElevenLabs Scribe for transcription, when the user has
+an `ELEVENLABS_API_KEY`).
+
+All commands go through one CLI, run from the user's project folder (the folder with their video). In this file
+`r2r <command>` is short for:
+
+```bash
+node <this skill's folder>/scripts/r2r.mjs <command>    # e.g. node .claude/skills/raw2reel/scripts/r2r.mjs status
+```
+
+Write the full `node …/r2r.mjs` command every time (a `r2r` shell variable does not split into words in zsh).
+`r2r status` tells you what is done and what comes next; `r2r help` lists every command.
+
+Work files live in `./r2r/` (safe to delete when done); the finished videos go to `./out/`.
+
+## The format
+
+One person talking to camera, edited tight, with the ideas they say appearing as designed panels beside them:
+
+- **Cover** (first ~0.8 s): the first frame of the cut, held still, with the title. It is the thumbnail on every platform.
+- **Full-frame you** between panels, with captions lighting the spoken word, punch-ins on jump cuts, zooms on key lines.
+- **Split screen** when an idea needs a picture: panel above you (vertical) or beside you (landscape) for titles, lists,
+  steps, stats, quotes, before/after, chips, terminal, images, a sticker.
+- **Text behind you**: big words between the background and your cut-out, for the punchline.
+- **Background swaps** (studio, blur, colour, image) behind your cut-out to mark a new section.
+- **End card** with the call to action, buttons lighting as you say them.
+
+## Step by step
+
+### 0. Ready the machine (once)
+`r2r doctor`. If anything says MISS, run `r2r setup` (5-15 min the first time: a Python env with SAM 2, BEN2, Whisper,
+OpenCV and librosa, ~3.5 GB in `~/.raw2reel`). Needs Node 18+, ffmpeg and git; Python 3.10-3.12 or `uv`.
+
+### 1. Brief
+Find the video(s) in the folder (or the paths the user gave). Read any references they pointed to (notes, a script,
+links, brand colours, their handle). Write `r2r/brief.json`:
+
+```json
+{
+  "title": "10 tools are making this video",
+  "slug": "ten-tools",
+  "theme": "What the user wants the video to say, in their words, plus the audience",
+  "language": "en",
+  "formats": ["vertical", "landscape"],
+  "glossary": ["SAM 2", "YuNet", "BEN2", "ElevenLabs", "librosa"],
+  "fixes": { "Santu": "SAM 2", "U-Net": "YuNet" },
+  "handle": "@theirhandle",
+  "cta": "Follow for more",
+  "music": { "mood": "driving" },
+  "colors": { "accent": "#C8FF2E" }
+}
+```
+
+`glossary` = names the speech recogniser may get wrong (products, people, jargon); `fixes` = corrections you add after
+reading the transcript. `music` is `{"mood": "driving" | "chill" | "tension"}` (synthesized, royalty-free) or
+`{"file": "their-track.mp3"}`. Defaults when the user says nothing: both formats, English, mood `driving`, accent
+`#C8FF2E`, no handle. `title` is the hook as a short line (≤ 7 words).
+
+### 2. Ingest and transcribe
+```bash
+r2r ingest raw.mp4                 # several parts: r2r ingest part1.mp4 part2.mp4
+r2r transcribe                     # Scribe with ELEVENLABS_API_KEY, else local Whisper (--model small|medium)
+```
+Read `r2r/transcript/raw.md`: the **take sheet**. Every phrase has an id (`P1`, `P2`...), its time and hints such as
+`retake? said again in P7` or `cut-off word`.
+
+### 3. Edit (the most important step)
+`r2r edl` writes a first edit list to `r2r/edl.json`. Review it against the take sheet and the theme, then fix it:
+
+- Keep **one** take of each line: usually the **last complete** one (people restart until it is right).
+- Drop false starts, stutters, "um/uh", repeated words, off-script chatter, and phrases that only set up a retake.
+- Keep the order of the argument; you may move a phrase only if the theme clearly needs it.
+- `keep` lists phrase ids or ranges (`"P3"`, `"P5-P8"`); `drop_words` removes single word indexes inside kept phrases.
+- Add recogniser mistakes to `fixes` in the brief (the cut and captions use the corrected words).
+
+Then `r2r cut` and read `r2r/cut/transcript.md`. It must read as a clean script with no repeats. Fix and re-cut until
+it does. Rules of thumb: hook in the first sentence, one idea per sentence, total length that suits the platform
+(reels 30-90 s).
+
+### 4. Analyse
+```bash
+r2r analyze                        # frames, YuNet face track, SAM 2 matte, music, beats, sound effects
+r2r sticker --at 12.4              # optional: you as a die-cut sticker, from the cut at 12.4 s
+```
+The matte takes ~4 min per minute of 30 fps video on Apple silicon or an NVIDIA GPU (much slower on CPU: there,
+`--no-matte` skips it, background swaps are off and text-behind goes in front of you). Run long steps in the
+background if your tools allow it, and keep the user posted. Music: `--mood driving|chill|tension` or `r2r music --file track.mp3`.
+
+### 5. Storyboard (the creative step)
+Write `r2r/storyboard.json`. Full reference: [reference/storyboard.md](reference/storyboard.md); a complete example:
+[examples/storyboard.example.json](examples/storyboard.example.json).
+
+Every time is an **anchor on a word** of `r2r/cut/transcript.md`: `"w12"` (word 12 starts), `"w12e"` (word 12 ends),
+`"w12+0.3"`, `"end"` (the last word ends). Anchoring to words keeps the picture locked to the voice.
+
+How to direct it:
+- **Hook (first 2 s)**: a `title` scene from `w0` with the promise of the video, accent on the key words.
+- **A change every 2-4 s**: a new panel, a list item, a zoom, a background swap or text-behind. Never 5 s of nothing.
+- **Panels say the idea, not the transcript**: 2-6 words per line, ≤ 6 items, numbers as `stat`, sequences as `steps`,
+  contrasts as `compare`, tools/names as `chips`, a command as `terminal`, the punchline as `behind`.
+- **Reveal on the word**: give list items, chips, steps and end buttons an `at` on the word that names them.
+- **Breathe**: leave full-frame stretches between panels (emotion, jokes, eye contact), use `zooms` there.
+- **Sections**: a `background` swap (studio, blur) at a new section and back to `original` later.
+- **Progress strip** (`progress`) when the video counts through items ("10 tools", "5 mistakes").
+- **End**: an `end` card on the closing ask, with `buttonsAt` on "follow", "share", "comment" (or their CTA words).
+
+### 6. Build and look (loop until it is good)
+```bash
+r2r build                          # errors must be fixed; read every warning
+r2r look                           # r2r/review/sheet-vertical.png and sheet-landscape.png
+r2r still --at 3.2,14 --format vertical    # full-size frames where you need detail
+```
+Open the sheets and stills with your image reader and **critique like a picky motion designer**: Is the hook readable at
+phone size? Does any text clip, crowd the edge or sit on the face? Is every panel easy to read in one second? Does each
+layout suit what is said? Is there a dead stretch? Fix the storyboard (shorter text, different type or layout, timing),
+rebuild and look again. Do at least two rounds.
+
+### 7. Check, render, mix
+```bash
+r2r check                          # text outside the platform safe area, under 36 px, or overlapping: get to 0
+r2r make                           # build + check + render + mix, both formats -> out/<slug>-vertical.mp4, -landscape.mp4
+```
+(`r2r render` and `r2r mix` run the halves separately.) On a recent Mac a format renders about as fast as it plays.
+
+### 8. Final review and hand-off
+Grab a few frames from each final video (`ffmpeg -ss <t> -i out/<file> -frames:v 1 r2r/review/final-<t>.png`) and
+look at them; confirm the mix line printed about -14 LUFS. Then tell the user: where the videos are, length, what you
+cut, the storyboard choices in two lines, and what they could ask to change (title, a panel's words, music mood, colour).
+
+## When something fails
+[reference/troubleshooting.md](reference/troubleshooting.md). The usual ones: `r2r setup` not run; a word anchor out of
+range after a re-cut (rebuild prints which scene); a misheard name (add it to `fixes`, re-cut).
+
+## Don'ts
+- Don't invent claims the speaker didn't make; panels restate what is said.
+- Don't put text outside the safe area or below 36 px (`check` enforces it).
+- Don't cover the face with panels; in split layouts the engine keeps the face in its half, keep it that way.
+- Don't keep two takes of the same line, and don't leave a stutter in the first 3 seconds.
+- Don't upload anything anywhere; the user posts the videos themselves.
+
+Tools and what each one solves: [reference/tools.md](reference/tools.md).

@@ -1,0 +1,43 @@
+{
+  "name": "raw2reel",
+  "version": "0.1.0",
+  "description": "Raw talking-head video + a theme -> a finished motion-graphics reel (split screen, word-synced captions, text behind you, face-tracked zooms, beat-synced sound), vertical and landscape. A Claude Code agent skill built on SAM 2, BEN2, Whisper, YuNet, librosa, Playwright and ffmpeg.",
+  "type": "module",
+  "bin": {
+    "raw2reel": "bin/raw2reel.mjs"
+  },
+  "files": [
+    "bin",
+    "skills",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "Apache-2.0",
+  "author": "Lauro Guedes (https://github.com/lauroguedes)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lauroguedes/raw2reel.git"
+  },
+  "homepage": "https://github.com/lauroguedes/raw2reel#readme",
+  "bugs": {
+    "url": "https://github.com/lauroguedes/raw2reel/issues"
+  },
+  "keywords": [
+    "claude-code",
+    "agent-skill",
+    "skills",
+    "video-editing",
+    "talking-head",
+    "reels",
+    "tiktok",
+    "shorts",
+    "motion-graphics",
+    "captions",
+    "sam2",
+    "whisper"
+  ]
+}

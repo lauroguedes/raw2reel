@@ -1,0 +1,34 @@
+{
+  "title": "3 mistakes that kill your reels",
+  "slug": "three-mistakes",
+  "cover": { "title": "3 mistakes that kill your reels", "kicker": "Creator tips" },
+  "theme": { "accent": "#FF5B2E", "accentInk": "#140A06" },
+  "watermark": "@yourhandle",
+  "progress": { "label": "Mistake", "items": ["Slow start", "No captions", "Flat sound"], "at": ["w14", "w41", "w78"] },
+  "background": [
+    { "at": "w14", "style": "studio" },
+    { "at": "w41", "style": "original" },
+    { "at": "w78", "style": "blur" },
+    { "at": "w104", "style": "original" }
+  ],
+  "zooms": [
+    { "at": "w30", "until": "w38e", "scale": 1.25 },
+    { "at": "w96", "until": "w102e", "scale": 1.15 }
+  ],
+  "scenes": [
+    { "type": "title", "at": "w0", "until": "w12e", "kicker": "Creator tips", "text": "3 mistakes that kill your reels", "accent": ["3", "kill"] },
+    { "type": "stat", "at": "w14", "until": "w26e", "kicker": "Mistake 1 · slow start", "value": 1.7, "suffix": " s", "label": "is all you get before they swipe", "countAt": "w18" },
+    { "type": "behind", "at": "w27", "until": "w29e", "text": "HOOK\nFIRST" },
+    { "type": "compare", "at": "w41", "until": "w60e", "title": "Mistake 2 · no captions", "left": { "label": "Without", "items": ["Muted scroll", "Gone in 2 s"] }, "right": { "label": "With", "items": [ { "text": "Read on mute", "at": "w52" }, { "text": "Watched to the end", "at": "w57" } ] } },
+    { "type": "steps", "at": "w61", "until": "w76e", "layout": "panel", "title": "Captions that work", "items": [ { "text": "Three words at a time", "at": "w63" }, { "text": "Light the spoken word", "at": "w68" }, { "text": "Keep them off the buttons", "at": "w72" } ] },
+    { "type": "chips", "at": "w78", "until": "w92e", "kicker": "Mistake 3 · flat sound", "title": "Every reveal gets a sound", "items": [ { "text": "Whoosh", "at": "w82" }, { "text": "Pop", "at": "w84" }, { "text": "Tick", "at": "w86" }, { "text": "-14 LUFS", "at": "w90" } ] },
+    { "type": "terminal", "at": "w93", "until": "w95e", "title": "One command", "lines": [ { "text": "r2r mix", "at": "w93" }, { "text": "> -14.0 LUFS, -1.0 dBTP" } ] },
+    { "type": "quote", "at": "w104", "until": "w115e", "text": "Edit for the viewer who is about to swipe" },
+    { "type": "sticker", "at": "w116", "until": "w121e", "label": "That's me", "popAt": "w118" }
+  ],
+  "end": {
+    "at": "w122", "title": "Follow for part 2", "lines": ["If you liked this video, please", "follow, share and comment"],
+    "linesAt": ["w123", "w128"], "buttons": ["Follow", "Share", "Comment"], "buttonsAt": ["w129", "w130", "w132"],
+    "handle": "@yourhandle", "hold": 2.2
+  }
+}

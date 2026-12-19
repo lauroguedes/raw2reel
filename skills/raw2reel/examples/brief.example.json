@@ -1,0 +1,13 @@
+{
+  "title": "3 mistakes that kill your reels",
+  "slug": "three-mistakes",
+  "theme": "Short talk for creators: the three editing mistakes that make people swipe (slow start, no captions, flat sound) and the fix for each. Audience: people who post talking-head reels.",
+  "language": "en",
+  "formats": ["vertical", "landscape"],
+  "glossary": ["CapCut", "LUFS"],
+  "fixes": { "cap cut": "CapCut", "lufs": "LUFS" },
+  "handle": "@yourhandle",
+  "cta": "Follow for part 2",
+  "music": { "mood": "driving" },
+  "colors": { "accent": "#FF5B2E" }
+}

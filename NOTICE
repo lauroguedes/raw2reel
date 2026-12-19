@@ -1,0 +1,13 @@
+raw2reel
+Copyright 2026 Lauro Guedes
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Bundled fonts (skills/raw2reel/template/fonts) are licensed under the SIL Open Font License, Version 1.1
+(the licence texts sit next to the font files):
+  Space Grotesk   Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+  JetBrains Mono  Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+The libraries and models that `r2r setup` downloads (PyTorch, SAM 2.1, BEN2, faster-whisper / Whisper, OpenCV and
+YuNet, librosa, Playwright, optionally CLAP) are not part of this repository and keep their own licenses; see
+skills/raw2reel/reference/tools.md.
