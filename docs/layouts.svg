@@ -4,11 +4,12 @@
     <linearGradient id="room" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3430"/><stop offset="1" stop-color="#1d1a18"/></linearGradient>
     <radialGradient id="studio" cx="0.5" cy="0.38" r="0.7"><stop offset="0" stop-color="#2d3340"/><stop offset="0.6" stop-color="#14171d"/><stop offset="1" stop-color="#08090b"/></radialGradient>
     <g id="person">
+      <path d="M74 80h32v44H74z" fill="#b8916e"/>
+      <path d="M0 200c8-58 40-84 90-84s82 26 90 84z" fill="#151515"/>
+      <path d="M78 114l12 16 12-16z" fill="#b8916e"/>
       <path d="M90 0c-25 0-43 19-43 45 0 24 15 44 43 44s43-20 43-44C133 19 115 0 90 0z" fill="#c9a27e"/>
       <path d="M47 38c4-26 22-40 43-40s40 14 43 40c-10-10-23-16-43-16S57 28 47 38z" fill="#2a1f18"/>
       <rect x="58" y="36" width="64" height="16" rx="7" fill="none" stroke="#e8e8e8" stroke-width="3"/>
-      <path d="M0 200c8-58 40-86 90-86s82 28 90 86z" fill="#151515"/>
-      <path d="M72 96h36v26H72z" fill="#b8916e"/>
     </g>
   </defs>
   <rect width="1200" height="560" fill="#0b0c0f"/>
