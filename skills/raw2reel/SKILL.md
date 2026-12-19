@@ -42,7 +42,7 @@ OpenCV and librosa, ~3.5 GB in `~/.raw2reel`). Needs Node 18+, ffmpeg and git; P
 
 ### 1. Brief
 Find the video(s) in the folder (or the paths the user gave). Read any references they pointed to (notes, a script,
-links, brand colours, their handle). Write `r2r/brief.json`:
+links, brand colours, their handle). Write `r2r/brief.json` (write the JSON files with your file tool, not a shell heredoc):
 
 ```json
 {
@@ -80,7 +80,9 @@ Read `r2r/transcript/raw.md`: the **take sheet**. Every phrase has an id (`P1`, 
 - Drop false starts, stutters, "um/uh", repeated words, off-script chatter, and phrases that only set up a retake.
 - Keep the order of the argument; you may move a phrase only if the theme clearly needs it.
 - `keep` lists phrase ids or ranges (`"P3"`, `"P5-P8"`); `drop_words` removes single word indexes inside kept phrases.
-- Add recogniser mistakes to `fixes` in the brief (the cut and captions use the corrected words).
+- Add recogniser mistakes to `fixes` in the brief (the cut and captions use the corrected words). Fixes only **respell
+  what was said** (a misheard name, jargon, a homophone: "Bento" -> "BEN2"). Never change the meaning or put words in
+  the speaker's mouth: if you can't tell what they said, keep the recogniser's words or cut the phrase, and say so.
 
 Then `r2r cut` and read `r2r/cut/transcript.md`. It must read as a clean script with no repeats. Fix and re-cut until
 it does. Rules of thumb: hook in the first sentence, one idea per sentence, total length that suits the platform
@@ -141,7 +143,8 @@ cut, the storyboard choices in two lines, and what they could ask to change (tit
 range after a re-cut (rebuild prints which scene); a misheard name (add it to `fixes`, re-cut).
 
 ## Don'ts
-- Don't invent claims the speaker didn't make; panels restate what is said.
+- Don't invent claims the speaker didn't make; panels and captions restate what is said, and a tool or fact they
+  didn't name doesn't go on screen.
 - Don't put text outside the safe area or below 36 px (`check` enforces it).
 - Don't cover the face with panels; in split layouts the engine keeps the face in its half, keep it that way.
 - Don't keep two takes of the same line, and don't leave a stutter in the first 3 seconds.

@@ -203,7 +203,7 @@
   }
   let matteOK = true;
   const behindAt = t => SCENES.find(sc => sc.layout === 'behind' && t >= sc.ts - 0.05 && t < sc.t1 + 0.3);
-  const needsMatte = t => D.matte && (bgAt(t)[0].style !== 'original' || bgAt(t)[2] < 1 || !!behindAt(t));
+  const needsMatte = t => D.matte && (t < COVER ? !LAND : bgAt(t)[0].style !== 'original' || bgAt(t)[2] < 1 || !!behindAt(t) || geometry(t).z < 0.999);
 
   /* ---------- the presenter ---------- */
   function zoomAt(t) {
@@ -231,14 +231,14 @@
   }
   function blurFill(rect, fimg) {   // the frame, scaled to fill and blurred: what shows around a pulled-back cut-out
     const [x, y, w, h] = rect, k = Math.max(w / SW, h / SH) * 1.08;
-    ctx.save(); ctx.filter = 'blur(22px) brightness(0.6)';
+    ctx.save(); ctx.filter = 'blur(28px) brightness(0.45)';
     ctx.drawImage(fimg, x + w / 2 - SW * k / 2, y + h / 2 - SH * k / 2, SW * k, SH * k);
     ctx.restore();
   }
   function drawBackdrop(style, t, rect, P, fimg) {
     const [x, y, w, h] = rect;
     if (style.style === 'original' && P.covers) { if (fimg) ctx.drawImage(fimg, P.ox, P.oy, SW * P.s, SH * P.s); return; }
-    if (style.style === 'blur' || style.style === 'original') {   // original + pulled back = blurred room
+    if (style.style === 'blur') {   // (original + pulled back falls through to studio: your room can't fill the frame)
       if (fimg && P.covers) { ctx.save(); ctx.filter = 'blur(16px) brightness(0.72)'; ctx.drawImage(fimg, P.ox - 20, P.oy - 20, SW * P.s + 40, SH * P.s + 40); ctx.restore(); }
       else if (fimg) blurFill(rect, fimg);
       return;
@@ -343,7 +343,14 @@
     const c = CHUNKS.find(ch => t >= ch.t0 && t < ch.t1);
     if (!c) return;
     GROUP = 'captions';
-    const [cx, cy, maxW] = G.cap;
+    // a layout change moves the caption line: fade out where it was, fade in where it goes (never slide)
+    const Gq = geometry(t);
+    let cap = geoOf(Gq.layout).cap;
+    if (Gq.p < 1 && Gq.from !== Gq.layout) {
+      if (Gq.p < 0.5) { cap = geoOf(Gq.from).cap; alpha *= 1 - 2 * Gq.p; } else alpha *= 2 * Gq.p - 1;
+      if (alpha <= 0.01) return;
+    }
+    const [cx, cy, maxW] = cap;
     let size = LAND ? 54 : 60;
     const full = c.map(w => w.w).join(' ');
     const wid = tw(full, size);
@@ -635,16 +642,40 @@
   }
 
   /* ---------- cover and end card ---------- */
-  function drawCover() {
+  function drawCover(P) {   // P: where you are in the cover frame; the title goes where your face is not
     const c = S.coverCard || {};
     GROUP = 'cover';
-    const g = LAND ? ctx.createLinearGradient(0, 0, W * 0.6, 0) : ctx.createLinearGradient(0, 0, 0, H * 0.62);
+    const title = c.title || D.title || '', kh = c.kicker ? 36 * 1.5 + 30 : 0;
+    const head = D.head && D.head[0] >= 0 ? P.oy + D.head[0] * P.s : P.fy - P.fs * 1.05;   // top of your head
+    const chin = P.fy + P.fs * 0.75, faceL = P.fx - P.fs * 0.7, faceR = P.fx + P.fs * 0.7;
+    let x = SAFE.x, y, f, side;
+    if (LAND) {   // the side of the frame with more room beside your face
+      const roomL = faceL - 40 - SAFE.x, roomR = SX1 - (faceR + 40);
+      side = roomR > roomL * 1.15 ? 'right' : 'left';
+      const bw = clamp(side === 'left' ? roomL : roomR, SAFE.w * 0.3, SAFE.w * 0.48);
+      f = fit(title, bw, 3, 104, 56);
+      if (side === 'right') x = SX1 - bw;
+      y = SAFE.y;
+    } else {      // above your head if it fits there, else below your chin
+      const roomT = head - 40 - SAFE.y, roomB = SY1 - (chin + 40);
+      const hOf = ff => kh + ff.lines.length * ff.size * 1.04;
+      let pick = null;
+      for (let size = 120; size >= 60 && !pick; size -= 8) {
+        const ff = fit(title, SAFE.w, 3, size, 60);
+        if (hOf(ff) <= roomT) pick = { ff, side: 'top' };
+        else if (hOf(ff) <= roomB) pick = { ff, side: 'bottom' };
+      }
+      if (!pick) { const ff = fit(title, SAFE.w, 3, 72, 60); pick = { ff, side: roomT >= roomB ? 'top' : 'bottom' }; }
+      f = pick.ff; side = pick.side;
+      y = side === 'top' ? SAFE.y : SY1 - hOf(f) - 8;
+    }
+    // a soft scrim behind the words, from the frame edge on their side
+    const sc = { left: [0, 0, W * 0.62, 0], right: [W, 0, W * 0.38, 0], top: [0, 0, 0, H * 0.62], bottom: [0, H, 0, H * 0.4] }[side];
+    const g = ctx.createLinearGradient(...sc);
     g.addColorStop(0, 'rgba(8,9,11,.88)'); g.addColorStop(0.6, 'rgba(8,9,11,.55)'); g.addColorStop(1, 'rgba(8,9,11,0)');
-    ctx.fillStyle = g; if (LAND) ctx.fillRect(0, 0, W * 0.6, H); else ctx.fillRect(0, 0, W, H * 0.62);
-    let y = SAFE.y;
-    if (c.kicker) { const r = chip(String(c.kicker).toUpperCase(), SAFE.x, y, 36, { fill: TH.accent, color: TH.accentInk }); y += r.h + 30; }
-    const f = fit(c.title || D.title || '', LAND ? SAFE.w * 0.44 : SAFE.w, 3, LAND ? 104 : 120, 60);
-    f.lines.forEach((ln, r) => text(ln, SAFE.x, y + f.size * (0.86 + r * 1.04), f.size, { track: -0.025, shadow: 24 }));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (c.kicker) { const r = chip(String(c.kicker).toUpperCase(), x, y, 36, { fill: TH.accent, color: TH.accentInk }); y += r.h + 30; }
+    f.lines.forEach((ln, r) => text(ln, x, y + f.size * (0.86 + r * 1.04), f.size, { track: -0.025, shadow: 24 }));
   }
   function drawEnd(t) {
     const E = S.end;
@@ -700,8 +731,9 @@
     ctx.globalAlpha = 1;
     ctx.fillStyle = TH.bg; ctx.fillRect(0, 0, W, H);
     if (t < COVER) {
-      drawPresenter(0, [0, 0, W, H], GEO.full.face);
-      drawCover();
+      // vertical with a matte: pulled back like text-behind, so the title sits above your head, not on your face
+      const CG = !LAND && D.matte ? GEO.behind : GEO.full;
+      drawCover(drawPresenter(0, CG.pres, CG.face, CG.z || 1));
       return;
     }
     const G = geometry(t);
@@ -766,7 +798,7 @@
   /* ---------- assets, cues, audit ---------- */
   window.prep = async t => {
     const i = frameAt(t < COVER ? 0 : t), want = [FR(i)];
-    if (t >= COVER && needsMatte(t)) want.push(CUT(i));
+    if (needsMatte(t)) want.push(CUT(i));
     await Promise.all(want.map(need));
     for (const k of Object.keys(IMG)) if (!want.includes(k) && !STATIC.includes(k)) delete IMG[k];
   };

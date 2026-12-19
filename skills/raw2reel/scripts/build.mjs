@@ -106,6 +106,11 @@ for (const b of background) {
   if (b.style !== 'original' && !matte) warns.push(`background "${b.style}" needs the matte; it stays original until then`);
 }
 const zooms = (SB.zooms || []).map((z, k) => ({ t0: at(z.at, `zoom ${k + 1}`), t1: at(z.until, `zoom ${k + 1}`), scale: z.scale || 1.2 }));
+{   // a full-frame vertical shot of a landscape source is already a blow-up; a zoom on top of it goes soft
+  const fillV = Math.max(1080 / face.W, 1920 / face.H);
+  for (const z of zooms) if (fillV * z.scale * 1.09 > 3.4)
+    warns.push(`zoom at ${z.t0?.toFixed(2)} s: x${z.scale} on a ${face.W}x${face.H} source is a ${(fillV * z.scale).toFixed(1)}x blow-up in vertical (soft); keep it under x${Math.max(1, 3.4 / fillV / 1.09).toFixed(2)}`);
+}
 let progress = null;
 if (SB.progress) {
   const p = SB.progress;

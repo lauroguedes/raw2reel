@@ -42,7 +42,7 @@ exact word).
 | Key | Default | What it does |
 |---|---|---|
 | `title`, `slug` | from the brief | title for the cover; slug names the output files (`out/<slug>-vertical.mp4`) |
-| `cover` | `{duration: 0.8}` | the first frame of the cut, held still with `kicker` (a pill) and `title`. Platforms use frame 0 as the thumbnail |
+| `cover` | `{duration: 0.8}` | the first frame of the cut, held still with `kicker` (a pill) and `title`. Platforms use frame 0 as the thumbnail. The title goes where your face is not: in vertical (with the matte) you stand in the lower part on a studio backdrop and the title sits above your head; in landscape it takes the side beside your face |
 | `theme` | dark + `#C8FF2E` | colours: `bg`, `card`, `card2`, `line`, `ink` (text), `mute` (secondary text), `accent`, `accentInk` (text on accent) |
 | `watermark` | none | small handle on every frame except the end card |
 | `captions` | `true` | word-synced captions (2-3 words, the spoken word in the accent colour) |
