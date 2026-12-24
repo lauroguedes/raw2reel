@@ -25,9 +25,12 @@ except OSError:
     pass
 
 # Files fetched by URL are pinned by sha256. Hugging Face models are pinned by commit in the step that uses them.
-FILES = {
+FILES = {   # (url, sha256, mirrors...)
     'yunet': ('https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx',
-              '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4'),
+              '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
+              'https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx'),
+    'rvm': ('https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx',
+            '88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828'),
 }
 
 
@@ -78,13 +81,20 @@ def sha256(path):
 
 
 def fetch(key):
-    url, digest = FILES[key]
+    url, digest, *mirrors = FILES[key]
     dst = os.path.join(MODELS, os.path.basename(url))
     if not os.path.exists(dst):
         log(f'downloading {os.path.basename(url)}')
-        tmp = dst + '.part'
-        urllib.request.urlretrieve(url, tmp)
-        os.replace(tmp, dst)
+        tmp, err = dst + '.part', None
+        for u in (url, *mirrors):
+            try:
+                urllib.request.urlretrieve(u, tmp)
+                os.replace(tmp, dst)
+                break
+            except OSError as e:
+                err = e
+        else:
+            die(f'{key}: download failed ({err})')
     got = sha256(dst)
     if got != digest:
         os.remove(dst)
@@ -155,6 +165,54 @@ def read_frames(src, vf=None):
             break
         yield np.frombuffer(b, np.uint8).reshape(h, w, 3)
     p.wait()
+
+
+def frames_from(src, i0, n, fps, size):
+    """Yield n BGR frames of a constant-frame-rate video starting at frame i0 (the last one repeats if the file ends)."""
+    import numpy as np
+    w, h = size
+    cmd = ['ffmpeg', '-v', 'error', '-ss', f'{max(0, i0 - .25) / fps:.5f}', '-i', src, '-frames:v', str(n), '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-']
+    p, last = subprocess.Popen(cmd, stdout=subprocess.PIPE), None
+    for _ in range(n):
+        b = p.stdout.read(w * h * 3)
+        if len(b) == w * h * 3:
+            last = np.frombuffer(b, np.uint8).reshape(h, w, 3)
+        if last is None:
+            die(f'no picture at frame {i0} of {os.path.relpath(src)}')
+        yield last
+    p.stdout.close()
+    p.wait()
+
+
+def face_finder(w, h, score=0.6):
+    """f(BGR frame) -> (x, y, w, h) of the largest face, or None (YuNet)."""
+    import cv2
+    det = cv2.FaceDetectorYN.create(fetch('yunet'), '', (w, h), score, 0.3, 5000)
+
+    def find(im):
+        faces = det.detect(im)[1]
+        return None if faces is None or not len(faces) else tuple(float(v) for v in max(faces, key=lambda r: r[2] * r[3])[:4])
+    return find
+
+
+def rvm(threads):
+    """Robust Video Matting (ONNX, CPU): f(BGR frame, state or None, passes) -> (clean foreground BGR, alpha 0-255, state).
+    The state carries the previous frames, so the edge stays still; run a few passes on the first frame of a piece."""
+    import numpy as np
+    import onnxruntime as ort
+    o = ort.SessionOptions()
+    o.intra_op_num_threads = threads
+    ses = ort.InferenceSession(fetch('rvm'), o, providers=['CPUExecutionProvider'])
+    zero = [np.zeros((1, 1, 1, 1), np.float32)] * 4
+
+    def matte(im, rec=None, passes=1):
+        rec = rec or zero
+        x = im[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255
+        ratio = np.array([min(1, 480 / max(im.shape[:2]))], np.float32)
+        for _ in range(passes):
+            fgr, pha, *rec = ses.run([], dict(src=x, r1i=rec[0], r2i=rec[1], r3i=rec[2], r4i=rec[3], downsample_ratio=ratio))
+        return (fgr[0].transpose(1, 2, 0)[:, :, ::-1] * 255).clip(0, 255).astype(np.uint8), (pha[0, 0] * 255).clip(0, 255).astype(np.uint8), rec
+    return matte
 
 
 def guided_filter(I, p, r=8, eps=1e-3):

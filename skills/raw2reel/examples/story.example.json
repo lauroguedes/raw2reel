@@ -1,0 +1,13 @@
+{
+  "cover": ["3 mistakes", "kill reels"],
+  "handle": "@yourhandle",
+  "scenes": [
+    { "type": "hub", "hit": "w5", "title": "Your reel", "tools": ["hook", "captions", "sound"] },
+    { "type": "panel", "at": "w14", "title": "They swipe after", "number": { "from": 0, "to": 1.7, "unit": " s", "decimals": 1 }, "label": "a slow start" },
+    { "type": "question", "at": "w27", "lines": [{ "text": "Hook", "at": "w27" }, { "text": "first", "at": "w28" }] },
+    { "type": "panel", "at": "w41", "split": "above", "title": "Then fix",
+      "items": [{ "text": "No captions", "at": "w42" }, { "text": "Flat sound", "at": "w56" }] },
+    { "type": "clock", "at": "w78", "hit": "w84", "label": "watch time" },
+    { "type": "panel", "at": "w120", "title": "Part 2 is next", "ask": true, "chips": ["Follow", "Share", "Comment"] }
+  ]
+}

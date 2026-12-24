@@ -123,7 +123,7 @@ for b in range(nbars):
     t0 = b * bar
     chord = PROG[b % 4]
     sec = b % 8
-    intro = b < 2
+    intro = b < 2 and dur > 26   # a short film has no time for a build-up
     last = b == nbars - 1
     # drums
     for beat in range(4):

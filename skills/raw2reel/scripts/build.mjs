@@ -1,9 +1,10 @@
-// raw2reel build: storyboard + analysis -> r2r/film/ (index.html, engine.js, fonts, data.js).
+// raw2reel build, classic style (the five split styles: build-style.mjs): storyboard + analysis -> r2r/film/ (index.html, engine.js, fonts, data.js).
 // Resolves every anchor ("w12", "w12e", "w12+0.3", seconds, "end") to film time, checks the storyboard and prints
 // the timeline. Exit code 1 on errors; warnings are advice for the agent's review pass.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync } from 'node:fs';
 import { join, resolve, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { anchors } from './anchors.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WORK = resolve(process.env.R2R_WORK || 'r2r');
@@ -28,20 +29,7 @@ if (nCut && !matte) warns.push(`matte has ${nCut} of ${nFrames} frames: re-run \
 
 const COVER = SB.cover?.duration ?? 0.8;
 const lastEnd = words[words.length - 1].e;
-function at(v, what) {
-  if (v == null) return null;
-  if (typeof v === 'number') return COVER + v;
-  const m = String(v).trim().match(/^(w(\d+)(e?)|end)\s*([+-]\s*[\d.]+)?$/);
-  if (!m) { errors.push(`${what}: cannot read anchor "${v}" (use "w12", "w12e", "w12+0.3", "end" or seconds)`); return COVER; }
-  let base;
-  if (m[1] === 'end') base = lastEnd;
-  else {
-    const i = +m[2];
-    if (i >= words.length) { errors.push(`${what}: word ${i} does not exist (the cut has ${words.length} words)`); return COVER; }
-    base = m[3] ? words[i].e : words[i].s;
-  }
-  return COVER + base + (m[4] ? parseFloat(m[4].replace(/\s/g, '')) : 0);
-}
+const at = anchors(words, COVER, errors);
 const asset = (p, what) => {
   if (!p) return null;
   const abs = resolve(ROOT, p);

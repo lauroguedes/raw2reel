@@ -1,6 +1,6 @@
 """Rough cut: play the kept takes back to back, pauses removed, and remap every word to the cut's clock.
 
-usage: cut.py [--pre 0.08] [--post 0.14] [--maxgap 0.45] [--dry]
+usage: cut.py [--lead 0.08] [--pre 0.08] [--post 0.14] [--maxgap 0.45] [--dry]
 in : r2r/source/source.mp4, r2r/transcript/words.json, r2r/edl.json, "fixes" in r2r/brief.json
 out: r2r/cut/cut.mp4        the edit (same size and frame rate as the source, audio 48 kHz mono)
      r2r/cut/cut.json       pieces (source in/out -> cut time), joints, duration
@@ -17,6 +17,7 @@ from common import W, brief, log, probe, read_json, write_json
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--pre', type=float, default=0.08)
+ap.add_argument('--lead', type=float, help='the same before the very first word only: another first frame (the cover)')
 ap.add_argument('--post', type=float, default=0.14)
 ap.add_argument('--maxgap', type=float, default=0.45)
 ap.add_argument('--dry', action='store_true')
@@ -28,6 +29,7 @@ E = read_json(W('edl.json'))
 order = [p['id'] for p in T['phrases']]
 drop = set(E.get('drop_words', []))
 pause = float(E.get('pause', 0.1))
+end_tail = E.get('tail')   # seconds of picture kept after the very last word (a split-style film finishes on it)
 
 
 def expand(item):
@@ -44,6 +46,7 @@ def expand(item):
     raise SystemExit(f'edl.json: cannot read keep item {item!r} (use "P3", "P3-P5" or [first, last])')
 
 
+src_end = probe(W('source', 'source.mp4'))[4]
 runs = []
 for item in E['keep']:
     idx = [i for i in expand(item) if 0 <= i < len(words) and i not in drop]
@@ -65,9 +68,13 @@ for k, run in enumerate(runs):
     before = [x['e'] for x in words if x['i'] not in inside and x['e'] <= s + 1e-3]
     after = [x['s'] for x in words if x['i'] not in inside and x['s'] >= e - 1e-3]
     nxt = runs[k + 1][0] if k + 1 < len(runs) else None
-    tail = a.post + (pause if nxt is None or nxt != run[-1] + 1 else 0)
-    a2 = max(s - a.pre, (max(before) + 0.03) if before else 0.0)
-    b2 = min(e + tail, (min(after) - 0.03) if after else e + tail)
+    tail = a.post + (pause if nxt is None or nxt != run[-1] + 1 else max(0, pause - 0.1))   # inside one take only what "pause" asks beyond the default
+    if nxt is None and end_tail is not None:
+        tail = float(end_tail)
+    a2 = max(s - (a.lead if a.lead is not None and not pieces else a.pre), (max(before) + 0.03) if before else 0.0)
+    if pieces and pieces[-1]['in'] < a2 < pieces[-1]['out']:   # neighbours in the take: no frame twice
+        a2 = pieces[-1]['out']
+    b2 = min(e + tail, (min(after) - 0.03) if after else e + tail, src_end)
     if b2 - a2 < 0.08:
         continue
     pieces.append({'in': round(a2, 3), 'out': round(b2, 3), 'at': round(t, 3), 'words': run})

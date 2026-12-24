@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>raw2reel</title><style>body{margin:0;background:#000}canvas{display:block}</style>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script src="data.js"></script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/geometries/RoundedBoxGeometry.js":"./lib/addons/RoundedBoxGeometry.js","three/addons/environments/RoomEnvironment.js":"./lib/addons/RoomEnvironment.js"}}</script>
+<script type="module">
+// Same contract as template/engine.js: window.prep(t) loads and draws the frame, window.seek(t) shows it (no clocks, no timers).
+// ?style=paper|toy|footage|orbit|swarm overrides the story, so one story can be previewed in every style.
+import {W,H,COVER,DUR,SCENES,cover,cues,HOLDS,swap} from './common.js';
+const STYLE=new URL(location).searchParams.get('style')||window.STORY.style,cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let film;window.DURATION=+(COVER+DUR).toFixed(3);window.COVER=COVER;window.STYLE=STYLE;
+window.__ready=(async()=>{film=await import(`./${STYLE}.js`);await film.init(cv);return true})();
+window.prep=async T=>{await window.__ready;window.COVERING=T<COVER-1e-6;await film.draw(Math.min(Math.max(0,T-COVER),DUR-1e-4));if(T<COVER-1e-6)cover(ctx,film.LOOK)};
+window.seek=()=>{};
+// hold = the music stops or goes under water while a clock is held; duckSfx = the voice pushes the sounds down a little
+window.CUES=()=>({duration:window.DURATION,cover:COVER,style:STYLE,holds:HOLDS,hold:['paper','footage'].includes(STYLE)?'cut':'under',cues:cues(film.SOUND,{paper:1.5,toy:1.6}[STYLE]||1)});
+window.TIMELINE=()=>({scenes:SCENES.map(s=>({type:s.kind,t0:COVER+s.a,t1:COVER+s.b,reveal:COVER+Math.min(s.b-.12,Math.max(s.k+.7,s.a+(s.b-s.a)*.75))})),end:null});
+// every line of text drawn on the frame itself (captions, titles, cards, the handle); text inside the 3D pictures and single small glyphs (the code portrait) are not measured
+// while the split turns over, the captions ride along with the speaker: those 0.8 s are not measured
+window.AUDIT=async T=>{const sw=swap(T-COVER);if(sw>.002&&sw<.998&&['orbit','swarm'].includes(STYLE))return{W,H,safe:{x:0,y:0,w:W,h:H},min:0,boxes:[]};const boxes=[],draw=ctx.fillText;ctx.fillText=function(s,x,y){if(ctx.globalAlpha>.5&&String(s).trim().length>(parseFloat(ctx.font.match(/([\d.]+)px/)[1])<21?1:0)){const m=ctx.measureText(s),k=ctx.getTransform(),q=[[x-m.actualBoundingBoxLeft,y-m.actualBoundingBoxAscent],[x+m.actualBoundingBoxRight,y-m.actualBoundingBoxAscent],[x-m.actualBoundingBoxLeft,y+m.actualBoundingBoxDescent],[x+m.actualBoundingBoxRight,y+m.actualBoundingBoxDescent]].map(([a,b])=>[k.a*a+k.c*b+k.e,k.b*a+k.d*b+k.f]),X=q.map(p=>p[0]),Y=q.map(p=>p[1]);boxes.push({text:String(s),group:'text',size:parseFloat(ctx.font.match(/([\d.]+)px/)[1])*Math.hypot(k.a,k.b),x0:Math.min(...X),x1:Math.max(...X),y0:Math.min(...Y),y1:Math.max(...Y)})}return draw.apply(this,arguments)};
+ try{await window.prep(T)}finally{delete ctx.fillText}
+ return{W,H,safe:{x:40,y:96,w:W-80,h:H-96-300},min:24,boxes}};
+</script>

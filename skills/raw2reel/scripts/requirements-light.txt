@@ -1,0 +1,8 @@
+# What every raw2reel setup needs (`r2r setup --light` installs only this): no PyTorch, no graphics card.
+numpy<2.4
+opencv-python-headless>=4.10,<5        # FaceDetectorYN (YuNet)
+librosa>=0.10
+soundfile
+pillow
+faster-whisper>=1.1
+onnxruntime>=1.18                       # Robust Video Matting

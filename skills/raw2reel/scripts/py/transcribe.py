@@ -1,11 +1,14 @@
-"""Speech to text with a time for every word: ElevenLabs Scribe when a key is set, else Whisper locally.
+"""A time for every word: ElevenLabs Scribe when a key is set, else Whisper locally, or your own script aligned to the voice.
 
-usage: transcribe.py [--engine auto|scribe|whisper] [--model small] [--lang en] [--glossary "SAM 2, YuNet, BEN2"]
+usage: transcribe.py [--engine auto|scribe|whisper|align] [--model small] [--lang en] [--glossary "SAM 2, YuNet, BEN2"]
+                     [--script script.txt] [--say "YuNet=Y UW N EH T;ffmpeg=EH F EH F EH M P EH G"]
 in : r2r/source/audio.wav (from `ingest`)
 out: r2r/transcript/words.json  {engine, language, duration, words: [{i, w, s, e}], phrases: [...]}
      r2r/transcript/raw.md      the take sheet the agent reads to write r2r/edl.json: phrases split at pauses,
                                 word numbers, and hints for retakes and cut-off words
 auto = Scribe if ELEVENLABS_API_KEY is in the environment or ./.env, else faster-whisper (no key, runs on the CPU).
+align = the script is known word for word (an avatar clip, a teleprompter read): PocketSphinx only finds when each word is
+said, so names are always spelled right. English, offline, a second of work. Not for takes with stumbles or ad-libs.
 The glossary biases Whisper towards your names and terms; Scribe gets them right more often on its own. Words that
 still come out wrong are fixed later with "fixes" in r2r/brief.json (applied by `cut`), never by editing words.json.
 """
@@ -20,7 +23,9 @@ import uuid
 from common import HOME, W, brief, env_key, log, norm_word, write_json
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--engine', default='auto', choices=['auto', 'scribe', 'whisper'])
+ap.add_argument('--engine', default='auto', choices=['auto', 'scribe', 'whisper', 'align'])
+ap.add_argument('--script', help='text file with exactly what is said (align)')
+ap.add_argument('--say', default='', help='pronunciations the aligner does not know, ARPAbet: "YuNet=Y UW N EH T;..." (also "say" in the brief)')
 ap.add_argument('--model', default=os.environ.get('R2R_WHISPER', 'small'))
 ap.add_argument('--lang')
 ap.add_argument('--glossary')
@@ -36,7 +41,7 @@ if not os.path.exists(audio):
     raise SystemExit('run `r2r ingest <video>` first')
 
 key = env_key('ELEVENLABS_API_KEY')
-engine = a.engine if a.engine != 'auto' else ('scribe' if key else 'whisper')
+engine = a.engine if a.engine != 'auto' else 'align' if a.script else ('scribe' if key else 'whisper')
 
 
 def scribe():
@@ -83,7 +88,60 @@ def whisper():
     return out, info.language
 
 
-words, language = scribe() if engine == 'scribe' else whisper()
+# ARPAbet for what the dictionary lacks: digits and names from this trade. Add yours in the brief ("say").
+SAY = {'0': 'Z IH R OW', '1': 'W AH N', '2': 'T UW', '3': 'TH R IY', '4': 'F AO R', '5': 'F AY V', '6': 'S IH K S', '7': 'S EH V AH N',
+       '8': 'EY T', '9': 'N AY N', '10': 'T EH N', '11': 'IH L EH V AH N', '12': 'T W EH L V', '15': 'F IH F T IY N', '20': 'T W EH N T IY',
+       '30': 'TH ER T IY', '50': 'F IH F T IY', '60': 'S IH K S T IY', '100': 'W AH N HH AH N D R AH D',
+       'AI': 'EY AY', 'API': 'EY P IY AY', 'GPT': 'JH IY P IY T IY', 'MCP': 'EH M S IY P IY', 'SAM': 'S AE M', 'BEN2': 'B EH N T UW', 'SAM2': 'S AE M T UW',
+       'YuNet': 'Y UW N EH T', 'ElevenLabs': 'IH L EH V AH N L AE B Z', 'librosa': 'L IH B R OW Z AH', 'ffmpeg': 'EH F EH F EH M P EH G',
+       'Claude': 'K L AO D', 'Codex': 'K OW D EH K S', 'ChatGPT': 'CH AE T JH IY P IY T IY', 'OpenAI': 'OW P AH N EY AY', 'Anthropic': 'AE N TH R AA P IH K',
+       'GitHub': 'G IH T HH AH B', 'TikTok': 'T IH K T AA K', 'YouTube': 'Y UW T UW B', 'cut-outs': 'K AH T AW T S', 'cutouts': 'K AH T AW T S', 'emoji': 'IH M OW JH IY'}
+
+
+def align():
+    path = a.script or B.get('script')
+    if not path or not os.path.exists(path):
+        raise SystemExit('align needs the script: --script script.txt (exactly what is said, plain text)')
+    try:
+        from pocketsphinx import Decoder
+    except ImportError:
+        raise SystemExit('align needs PocketSphinx, which did not install on this machine: use --engine whisper')
+    import soundfile as sf
+    pcm, sr = sf.read(audio, dtype='int16')
+    dec = Decoder(lm=None, loglevel='FATAL')
+    say = {**SAY, **B.get('say', {}), **dict(q.split('=', 1) for q in a.say.split(';') if '=' in q)}
+    plain = lambda w: re.sub(r"[^a-z0-9']", '', w.lower().replace('\u2019', "'"))
+    shown = [w for w in open(path, encoding='utf-8').read().split() if plain(w)]
+    for w, p in say.items():
+        if dec.lookup_word(plain(w)) is None:
+            dec.add_word(plain(w), p.strip(), True)
+    miss = sorted({plain(w) for w in shown if dec.lookup_word(plain(w)) is None})
+    if miss:
+        raise SystemExit('the aligner cannot pronounce: ' + ', '.join(miss) + '\nadd them in ARPAbet to "say" in r2r/brief.json, e.g. {"say": {"Kubernetes": "K UW B ER N EH T IY Z"}}, and run it again')
+    dec.set_align_text(' '.join(plain(w) for w in shown))
+    dec.start_utt()
+    dec.process_raw(pcm.tobytes(), full_utt=True)
+    dec.end_utt()
+    seg = [q for q in dec.seg() or [] if q.word[0] not in '<[']
+    if len(seg) != len(shown):
+        raise SystemExit(f'the script and the voice do not match ({len(seg)} of {len(shown)} words found): fix the script to what is really said, or use --engine whisper')
+    out = [{'w': w, 's': round(q.start_frame / 100, 3), 'e': round((q.end_frame + 1) / 100, 3)} for w, q in zip(shown, seg)]
+    # the aligner stretches words over short pauses: end each one where the voice really stops
+    x = pcm.astype('float32') / 32768
+    hop = sr // 100
+    lev = [float((x[i:i + hop] ** 2).mean() ** .5) for i in range(0, len(x) - hop, hop)]
+    quiet = max(0.004, 0.08 * sorted(lev)[int(len(lev) * .95)])
+    for q in out:
+        i, j = int(q['s'] * 100), min(int(q['e'] * 100), len(lev))
+        while j - i > 8 and max(lev[max(i, j - 3):j] or [0]) < quiet:
+            j -= 1
+        while j - i > 8 and lev[i] < quiet:
+            i += 1
+        q['s'], q['e'] = i / 100, j / 100
+    return out, 'en'
+
+
+words, language = {'scribe': scribe, 'whisper': whisper, 'align': align}[engine]()
 if not words:
     raise SystemExit('no speech found')
 for i, x in enumerate(words):
@@ -127,7 +185,7 @@ for k, p in enumerate(P):
     p['hints'] = hints
 
 dur = words[-1]['e']
-write_json(W('transcript', 'words.json'), {'engine': engine, 'model': a.model if engine == 'whisper' else 'scribe_v1',
+write_json(W('transcript', 'words.json'), {'engine': engine, 'model': {'whisper': a.model, 'scribe': 'scribe_v1', 'align': 'pocketsphinx'}[engine],
                                           'language': language, 'duration': dur, 'words': words, 'phrases': P})
 fmt = lambda t: f'{int(t // 60)}:{t % 60:05.2f}'
 lines = [f'# Take sheet: {len(words)} words, {len(P)} phrases ({engine})', '',

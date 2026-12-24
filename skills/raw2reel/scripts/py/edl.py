@@ -8,12 +8,13 @@ edl.json: {"keep": ["P1", "P3-P5", [40, 52]], "drop_words": [17], "pause": 0.1}
   keep       phrase ids, phrase ranges or [first, last] word numbers, played in this order
   drop_words word numbers removed inside kept pieces (stutters, a repeated word)
   pause      breathing room added after each piece, seconds
+  tail       optional: seconds of picture kept after the last word (default 0.24; the split styles get 0.6)
 """
 import argparse
 import os
 import re
 
-from common import W, log, norm_word, read_json, write_json
+from common import W, brief, log, norm_word, read_json, write_json
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--out', default=W('edl.json'))
@@ -36,6 +37,7 @@ for p in P:
             drop.append(x['i'])
 if os.path.exists(a.out) and not a.force:
     raise SystemExit(f'{os.path.relpath(a.out)} exists (use --force to overwrite)')
-write_json(a.out, {'keep': keep, 'drop_words': drop, 'pause': 0.1,
+split = brief().get('style', 'classic') != 'classic'
+write_json(a.out, {'keep': keep, 'drop_words': drop, 'pause': 0.1, **({'tail': 0.6} if split else {}),
                    'note': f'auto proposal: dropped phrases {", ".join(dropped) or "none"}; review against r2r/transcript/raw.md'})
 log(f'edl: keep {len(keep)} of {len(P)} phrases, drop {len(drop)} words -> {os.path.relpath(a.out)}')

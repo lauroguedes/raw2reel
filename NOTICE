@@ -7,7 +7,22 @@ Bundled fonts (skills/raw2reel/template/fonts) are licensed under the SIL Open F
 (the licence texts sit next to the font files):
   Space Grotesk   Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
   JetBrains Mono  Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+and in skills/raw2reel/styles/fonts, under the same license:
+  Bagel Fat One         Copyright 2022 The Bagel Fat Project Authors (https://github.com/JAMO-TYPEFACE/BagelFat)
+  Big Shoulders Display Copyright Google Inc.
+  Caveat Brush          Copyright 2015 Google Inc.
+  DM Mono               Copyright 2020 The DM Mono Project Authors (https://www.github.com/googlefonts/dm-mono)
+  Fredoka               Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+  Funnel Display        Copyright 2023 The Funnel Project Authors (https://github.com/Dicotype/Funnel)
+  Geist Sans            Copyright 2023 Vercel, made in collaboration with basement.studio
+  Geist Mono            Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
 
-The libraries and models that `r2r setup` downloads (PyTorch, SAM 2.1, BEN2, faster-whisper / Whisper, OpenCV and
-YuNet, librosa, Playwright, optionally CLAP) are not part of this repository and keep their own licenses; see
-skills/raw2reel/reference/tools.md.
+Bundled library (skills/raw2reel/styles/lib):
+  three.js        Copyright 2010-2026 three.js authors, MIT License (https://github.com/mrdoob/three.js)
+
+Robust Video Matting (https://github.com/PeterL1n/RobustVideoMatting) is licensed under the GPL-3.0. Its model file is
+not part of this repository: `r2r setup` downloads it from its authors' release page to your machine.
+
+The libraries and models that `r2r setup` downloads (PyTorch, SAM 2.1, BEN2, ONNX Runtime, PocketSphinx,
+faster-whisper / Whisper, OpenCV and YuNet, librosa, Playwright, optionally CLAP) are not part of this repository and
+keep their own licenses; see skills/raw2reel/reference/tools.md.

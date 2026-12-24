@@ -1,4 +1,4 @@
-"""Sticker: one frame of you cut out with BEN2, a white die-cut border and a soft shadow, ready to pop onto a panel.
+"""Sticker: one frame of you cut out with BEN2 (or Robust Video Matting in a light setup), a white die-cut border and a soft shadow, ready to pop onto a panel.
 
 usage: sticker.py --at <seconds on the cut's clock> [--name sticker] [--border 14]
 -> r2r/media/<name>.png (RGBA, trimmed to the subject)
@@ -10,8 +10,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from common import W, log
-from ben import load, cutout
+from common import W, log, probe, frames_from, rvm
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--at', type=float, required=True)
@@ -21,9 +20,21 @@ a = ap.parse_args()
 
 png = subprocess.check_output(['ffmpeg', '-v', 'error', '-ss', str(a.at), '-i', W('cut', 'cut.mp4'), '-frames:v', '1',
                                '-f', 'image2pipe', '-vcodec', 'png', '-'])
-im = Image.open(__import__('io').BytesIO(png)).convert('RGB')
-rgba = np.array(cutout(load(), im))
-al = rgba[:, :, 3]
+try:
+    from ben import load, cutout
+    model = load()
+    rgba = np.array(cutout(model, Image.open(__import__('io').BytesIO(png)).convert('RGB')))
+    tool = 'BEN2'
+except ImportError:   # light setup: the video matte, warmed up on the half second before
+    src = W('cut', 'cut.mp4')
+    w0, h0, fps, total, _ = probe(src)
+    last = min(total - 1, int(a.at * fps))
+    first, matte, rec = max(0, last - 12), rvm(4), None
+    for q, f in enumerate(frames_from(src, first, last - first + 1, fps, (w0, h0))):
+        fg, al, rec = matte(f, rec, 1 if q else 4)
+    rgba = np.dstack([fg[:, :, ::-1], al])
+    tool = 'Robust Video Matting'
+al = np.where(rgba[:, :, 3] < 40, 0, rgba[:, :, 3]).astype(np.uint8)   # no faint haze: the white border would grow around it
 n, lab, st, _ = cv2.connectedComponentsWithStats((al > 127).astype(np.uint8))
 if n > 1:   # keep the largest subject
     keep = (lab == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA])))
@@ -55,4 +66,4 @@ ys, xs = np.where(outline > 8)
 out = out[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
 dst = W('media', f'{a.name}.png')
 Image.fromarray(out).save(dst)
-log(f'BEN2 sticker from {a.at:.2f} s: {out.shape[1]}x{out.shape[0]} -> r2r/media/{a.name}.png')
+log(f'{tool} sticker from {a.at:.2f} s: {out.shape[1]}x{out.shape[0]} -> r2r/media/{a.name}.png')

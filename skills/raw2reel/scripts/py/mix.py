@@ -19,7 +19,7 @@ from common import WORK, W, brief, log, read_json
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--format', default='vertical')
-ap.add_argument('--music-db', type=float, default=-17)
+ap.add_argument('--music-db', type=float, help='default -17, split styles -10')
 ap.add_argument('--duck', type=float, default=9)
 ap.add_argument('--sfx-db', type=float, default=-9)
 ap.add_argument('--lufs', type=float, default=-14)
@@ -31,6 +31,9 @@ silent = W('renders', f'silent-{a.format}.mp4')
 C = read_json(W('audio', f'cues-{a.format}.json'))
 if not os.path.exists(silent):
     raise SystemExit(f'render {a.format} first')
+split = bool(C.get('style'))
+if a.music_db is None:
+    a.music_db = -10 if split else -17   # short films with little talk-free time: the bed has to be heard on the cover
 dur, cover = float(C['duration']), float(C.get('cover', 0))
 N = int(dur * SR)
 
@@ -68,11 +71,25 @@ if os.path.exists(mf):
     mus *= (1 - (1 - db(-a.duck)) * duck)[:, None]
     fo = int(1.2 * SR)
     mus[-fo:] *= np.linspace(1, 0, fo)[:, None]
+    # a split-style clock that stops holds the music with it: cut out (paper, footage) or pushed under water (the others)
+    if C.get('holds'):
+        under = np.zeros_like(mus)
+        if C.get('hold') == 'under':
+            f = np.fft.rfftfreq(N, 1 / SR)
+            for ch in range(2):
+                under[:, ch] = np.fft.irfft(np.fft.rfft(mus[:, ch]) / (1 + (f / 380) ** 4), N)
+        k = np.zeros(N)
+        for h0, h1 in C['holds']:
+            i0h, i1h = int(h0 * SR), min(N, int(h1 * SR))
+            k[i0h:i1h] = 1
+        k = np.convolve(k, np.ones(960) / 960, 'same')[:, None]   # 20 ms edges
+        mus = mus * (1 - k) + under * k
 else:
     log('no r2r/audio/music.wav: mixing without music')
 # sound effects on the cues; a whoosh peaks on its cue, everything else starts on it
 sfx = np.zeros((N, 2))
 PEAK = {'whoosh': 0.22, 'riser': 0.95}
+LOOPS = {'ticking', 'projector', 'keys', 'belt'}   # repeated to the cue's length
 bank = {}
 for c in C['cues']:
     kind = c['type']
@@ -82,6 +99,12 @@ for c in C['cues']:
     if kind not in bank:
         bank[kind] = load(f, 1)
     y = bank[kind] * rms_v * 4 * db(a.sfx_db) * float(c.get('gain', 1))
+    if c.get('len'):
+        want = int(c['len'] * SR)
+        y = (np.tile(y, want // len(y) + 1) if kind in LOOPS else y)[:want].copy()
+        fi, fo_ = min(len(y) // 2, 480), min(len(y) // 2, 1440)
+        y[:fi] *= np.linspace(0, 1, fi)
+        y[-fo_:] *= np.linspace(1, 0, fo_)
     i = int((c['t'] - PEAK.get(kind, 0)) * SR)
     if i < 0:
         y, i = y[-i:], 0
@@ -89,6 +112,8 @@ for c in C['cues']:
     pan = float(c.get('pan', 0))
     sfx[i:i + len(y), 0] += y * np.sqrt(0.5 * (1 - pan))
     sfx[i:i + len(y), 1] += y * np.sqrt(0.5 * (1 + pan))
+if C.get('style'):   # the split styles place many small sounds: they step back while you speak
+    sfx *= (1 - .45 * duck)[:, None]
 mixd = voice[:, None] * np.array([0.7071, 0.7071]) + mus + sfx
 pk = np.abs(mixd).max()
 if pk > 0.98:

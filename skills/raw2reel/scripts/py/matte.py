@@ -1,11 +1,14 @@
-"""Person matte with SAM 2.1: you, cut out of every frame of the cut, stable from frame to frame.
+"""Person matte: you, cut out of every frame of the cut, stable from frame to frame.
 
-usage: matte.py [--src r2r/cut/cut.mp4] [--out r2r/media/matte] [--sam small|base_plus|large] [--chunk 200] [--head-only]
+usage: matte.py [--engine auto|sam2|rvm] [--src r2r/cut/cut.mp4] [--out r2r/media/matte] [--sam small|base_plus|large] [--chunk 200] [--head-only]
 -> r2r/media/matte/m00000.png ...  your matte as the alpha channel (RGB black), one per frame of the cut. The engine
    cuts you out of the frame with it, to draw you over text ("text behind me") and over a replaced background.
 -> r2r/analysis/head.json  the top of your head in every frame (from the matte), so text-behind sits right on it.
    --head-only recomputes it from existing mattes.
-The prompt is a BEN2 cut-out of the first frame (the largest subject); SAM 2 then tracks it through the clip, in
+Two engines. rvm: Robust Video Matting on the CPU, ~0.25 s a frame, nothing but onnxruntime (the light setup).
+sam2: SAM 2.1 on a GPU, the firmer mask when other people or busy backgrounds are in shot. auto = sam2 when it is
+installed and there is a GPU, else rvm.
+SAM 2: the prompt is a BEN2 cut-out of the first frame (the largest subject); SAM 2 then tracks it through the clip, in
 chunks seeded with the previous chunk's last mask, so memory stays flat on long takes. Edges are SAM 2's mask
 probability refined by a guided filter on the frame (hair, soft edges). Runs in half precision on Apple GPUs and
 bfloat16 on CUDA (3x faster than float32, same masks); post-processing and PNG writes overlap with the GPU.
@@ -30,6 +33,7 @@ MODELS = {   # Hugging Face repo, pinned commit, checkpoint, config inside the s
 }
 
 ap = argparse.ArgumentParser()
+ap.add_argument('--engine', default='auto', choices=['auto', 'sam2', 'rvm'])
 ap.add_argument('--src', default=W('cut', 'cut.mp4'))
 ap.add_argument('--out', default=os.path.dirname(W('media', 'matte', 'x')))
 ap.add_argument('--sam', default='small', choices=list(MODELS), help='SAM 2.1 size: small is fast and enough for one person')
@@ -65,6 +69,37 @@ if a.head_only:
         raise SystemExit('no mattes yet: run `r2r matte`')
     with ThreadPoolExecutor(max_workers=8) as ex:
         save_heads(list(ex.map(lambda k: head_top(k, cv2.imread(os.path.join(a.out, names[k]), cv2.IMREAD_UNCHANGED)[..., 3]), range(len(names)))))
+    raise SystemExit(0)
+
+def pick_engine():
+    if a.engine != 'auto':
+        return a.engine
+    try:
+        import sam2  # noqa: F401
+        import torch
+        return 'sam2' if torch.backends.mps.is_available() or torch.cuda.is_available() else 'rvm'
+    except Exception:
+        return 'rvm'
+
+
+if pick_engine() == 'rvm':
+    from common import rvm
+    total, matte, rec, tops, areas = probe(a.src)[3], rvm(os.cpu_count() or 4), None, [], []
+    os.makedirs(a.out, exist_ok=True)
+    for f in os.listdir(a.out):
+        if f.endswith('.png'):
+            os.remove(os.path.join(a.out, f))
+    t0 = time.time()
+    for i, fr in enumerate(read_frames(a.src)):
+        _, al, rec = matte(fr, rec, 1 if i else 4)
+        z = np.zeros_like(al)
+        cv2.imwrite(os.path.join(a.out, f'm{i:05d}.png'), np.dstack([z, z, z, al]), [cv2.IMWRITE_PNG_COMPRESSION, 1])
+        tops.append(head_top(i, al))
+        areas.append(float((al > 127).mean()))
+        if (i + 1) % 200 == 0:
+            log(f'Robust Video Matting: {i + 1}/{total} frames ({(time.time() - t0) / (i + 1):.2f} s/frame)')
+    log(f'Robust Video Matting: {len(tops)} frames in {time.time() - t0:.0f} s, subject {100 * min(areas):.0f}-{100 * max(areas):.0f}% of the frame -> {os.path.relpath(a.out)}/')
+    save_heads(tops)
     raise SystemExit(0)
 
 import torch
